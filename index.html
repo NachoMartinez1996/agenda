@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f4">
+  <meta name="description" content="Una agenda personal, simple y disponible sin conexión.">
+  <title>Agenda — Mi calendario</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#inicio" aria-label="Agenda, inicio">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span>agenda<span class="brand-period">.</span></span>
+      </a>
+      <div class="top-actions">
+        <span id="connectionStatus" class="status-pill"><span class="status-dot"></span><span id="connectionText">En línea</span></span>
+        <button id="installButton" class="icon-button install-button" type="button" hidden aria-label="Instalar aplicación" title="Instalar aplicación">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
+        </button>
+        <button id="menuButton" class="icon-button" type="button" aria-label="Abrir opciones" aria-expanded="false" aria-controls="settingsMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>
+        </button>
+      </div>
+      <div id="settingsMenu" class="settings-menu" hidden>
+        <button id="exportButton" type="button"><span>↧</span> Exportar copia de seguridad</button>
+        <button id="importButton" type="button"><span>↥</span> Importar copia de seguridad</button>
+        <button id="notificationButton" type="button"><span>◷</span> Activar avisos</button>
+        <div class="menu-note">Tus eventos se guardan en este dispositivo.</div>
+      </div>
+      <input id="importInput" type="file" accept="application/json,.json" hidden>
+    </header>
+
+    <main id="inicio">
+      <section class="intro-row" aria-label="Presentación">
+        <div>
+          <p class="eyebrow">TU TIEMPO, A TU MANERA</p>
+          <h1>Calendario</h1>
+        </div>
+        <button id="todayButton" class="today-button" type="button">Hoy <span aria-hidden="true">↗</span></button>
+      </section>
+
+      <section class="calendar-card" aria-label="Calendario mensual">
+        <div class="calendar-toolbar">
+          <div class="month-heading">
+            <h2 id="monthTitle">Noviembre 2026</h2>
+            <label class="sr-only" for="monthPicker">Elegir mes</label>
+            <label class="month-picker-wrap" title="Ir a un mes"><span aria-hidden="true">▦</span><input id="monthPicker" type="month" aria-label="Ir a un mes"></label>
+          </div>
+          <div class="month-controls">
+            <button id="prevMonth" class="icon-button calendar-arrow" type="button" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button id="nextMonth" class="icon-button calendar-arrow" type="button" aria-label="Mes siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          </div>
+        </div>
+        <div class="weekdays" aria-hidden="true">
+          <span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Días del mes"></div>
+        <div class="calendar-legend"><span><i class="legend-dot today-dot"></i> Hoy</span><span><i class="legend-dot event-dot"></i> Con eventos</span></div>
+      </section>
+
+      <section class="agenda-section" aria-labelledby="selectedDateTitle">
+        <div class="agenda-heading">
+          <div>
+            <p class="eyebrow">TU AGENDA</p>
+            <h2 id="selectedDateTitle">Domingo, 15 de noviembre</h2>
+          </div>
+          <span id="eventCount" class="event-count">0 eventos</span>
+        </div>
+        <div id="dayEvents" class="day-events" aria-live="polite"></div>
+        <button id="addEventButton" class="add-event-button" type="button"><span class="plus-icon" aria-hidden="true">+</span> Agregar evento</button>
+      </section>
+
+      <footer class="app-footer">
+        <span>Simple, personal y sin conexión.</span>
+        <span id="storageHint">Los datos permanecen en este dispositivo.</span>
+      </footer>
+    </main>
+  </div>
+
+  <dialog id="eventDialog" class="event-dialog">
+    <form id="eventForm" class="event-form" novalidate>
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow" id="formEyebrow">NUEVO COMPROMISO</p>
+          <h2 id="dialogTitle">Agregar evento</h2>
+        </div>
+        <button id="closeDialogButton" class="icon-button close-button" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
+      </div>
+
+      <label class="field-label" for="eventTitle">Nombre del evento</label>
+      <input id="eventTitle" class="text-input" type="text" maxlength="90" placeholder="Ej. Reunión, cumpleaños…" required autocomplete="off">
+
+      <div class="date-fields">
+        <div>
+          <label class="field-label" for="startDate">Desde</label>
+          <input id="startDate" class="text-input" type="date" required>
+        </div>
+        <div>
+          <label class="field-label" for="endDate">Hasta</label>
+          <input id="endDate" class="text-input" type="date" required>
+        </div>
+      </div>
+
+      <label class="all-day-toggle" for="allDay"><input id="allDay" type="checkbox"><span class="toggle-track" aria-hidden="true"></span><span>Todo el día</span></label>
+
+      <div id="timeFields" class="date-fields time-fields">
+        <div>
+          <label class="field-label" for="startTime">Hora de inicio</label>
+          <input id="startTime" class="text-input" type="time" value="09:00" required>
+        </div>
+        <div>
+          <label class="field-label" for="endTime">Hora de finalización</label>
+          <input id="endTime" class="text-input" type="time" value="10:00" required>
+        </div>
+      </div>
+
+      <label class="field-label" for="eventNotes">Notas <span class="optional-label">(opcional)</span></label>
+      <textarea id="eventNotes" class="text-input notes-input" rows="3" maxlength="500" placeholder="Un detalle que quieras recordar…"></textarea>
+
+      <div class="form-bottom-row">
+        <div class="reminder-field">
+          <label class="field-label" for="reminder">Avisarme</label>
+          <select id="reminder" class="text-input">
+            <option value="0">Sin aviso</option>
+            <option value="0-start">Al comenzar</option>
+            <option value="5">5 minutos antes</option>
+            <option value="15">15 minutos antes</option>
+            <option value="30">30 minutos antes</option>
+            <option value="60">1 hora antes</option>
+          </select>
+        </div>
+        <div class="color-field">
+          <span class="field-label">Color</span>
+          <div class="color-options" role="group" aria-label="Color del evento">
+            <button class="color-choice color-blue selected" type="button" data-color="blue" aria-label="Azul" aria-pressed="true"></button>
+            <button class="color-choice color-green" type="button" data-color="green" aria-label="Verde" aria-pressed="false"></button>
+            <button class="color-choice color-orange" type="button" data-color="orange" aria-label="Naranja" aria-pressed="false"></button>
+            <button class="color-choice color-purple" type="button" data-color="purple" aria-label="Violeta" aria-pressed="false"></button>
+            <button class="color-choice color-pink" type="button" data-color="pink" aria-label="Rosa" aria-pressed="false"></button>
+          </div>
+        </div>
+      </div>
+
+      <p id="formError" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="cancelButton" class="secondary-button" type="button">Cancelar</button>
+        <button class="save-button" type="submit">Guardar evento</button>
+      </div>
+      <button id="deleteEventButton" class="delete-button" type="button" hidden>Eliminar evento</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
