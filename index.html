@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles-v3.css">
 </head>
 <body>
   <div class="app-shell">
@@ -72,6 +72,8 @@
           </div>
           <span id="eventCount" class="event-count">0 eventos</span>
         </div>
+        <div class="search-row"><input id="searchEvents" type="search" placeholder="Buscar actividades…" aria-label="Buscar actividades"><button id="clearSearch" type="button">Limpiar</button></div>
+        <div class="view-switch" role="group" aria-label="Vista de agenda"><button id="dayView" type="button" aria-pressed="true">Día seleccionado</button><button id="upcomingView" type="button" aria-pressed="false">Próximos 30 días</button></div>
         <div id="dayEvents" class="day-events" aria-live="polite"></div>
         <button id="addEventButton" class="add-event-button" type="button"><span class="plus-icon" aria-hidden="true">+</span> Agregar evento</button>
       </section>
@@ -120,6 +122,22 @@
         </div>
       </div>
 
+      <section id="repeatSection" class="repeat-section" aria-label="Repetición">
+        <label class="field-label" for="repeatKind">Repetir</label>
+        <select id="repeatKind" class="text-input">
+          <option value="none">No repetir</option><option value="daily">Cada día</option><option value="weekly">Cada semana</option><option value="monthly">Cada mes</option><option value="yearly">Cada año</option><option value="custom">Personalizada…</option>
+        </select>
+        <div id="repeatDetails" hidden>
+          <div id="customRepeat" class="date-fields" hidden><div><label class="field-label" for="repeatInterval">Cada</label><input id="repeatInterval" class="text-input" type="number" min="1" max="999" step="1" value="1"></div><div><label class="field-label" for="repeatUnit">Unidad</label><select id="repeatUnit" class="text-input"><option value="daily">Días</option><option value="weekly">Semanas</option><option value="monthly">Meses</option><option value="yearly">Años</option></select></div></div>
+          <fieldset id="repeatWeekdays" class="repeat-weekdays" hidden><legend class="field-label">Días de la semana</legend><div class="weekday-options">
+            <label><input type="checkbox" value="1"><span>Lun</span></label><label><input type="checkbox" value="2"><span>Mar</span></label><label><input type="checkbox" value="3"><span>Mié</span></label><label><input type="checkbox" value="4"><span>Jue</span></label><label><input type="checkbox" value="5"><span>Vie</span></label><label><input type="checkbox" value="6"><span>Sáb</span></label><label><input type="checkbox" value="0"><span>Dom</span></label>
+          </div></fieldset>
+          <div id="monthlyOptions" hidden><label class="field-label" for="monthMode">Patrón mensual</label><select id="monthMode" class="text-input"><option value="date">Mismo número de día</option><option value="weekday">Misma posición del día de semana (ej. segundo jueves)</option><option value="last">Último día de semana (ej. último jueves)</option></select></div>
+          <label class="field-label" for="repeatEndKind">Finaliza</label><select id="repeatEndKind" class="text-input"><option value="never">Nunca (sin fecha límite)</option><option value="until">En una fecha</option></select>
+          <div id="repeatUntilField" hidden><label class="field-label" for="repeatUntil">Último día para iniciar una repetición</label><input id="repeatUntil" class="text-input" type="date"></div>
+          <p id="repeatHint" class="repeat-hint"></p>
+        </div>
+      </section>
       <label class="field-label" for="eventNotes">Notas <span class="optional-label">(opcional)</span></label>
       <textarea id="eventNotes" class="text-input notes-input" rows="3" maxlength="500" placeholder="Un detalle que quieras recordar…"></textarea>
 
@@ -132,7 +150,7 @@
             <option value="5">5 minutos antes</option>
             <option value="15">15 minutos antes</option>
             <option value="30">30 minutos antes</option>
-            <option value="60">1 hora antes</option>
+            <option value="60">1 hora antes</option><option value="1440">1 día antes</option>
           </select>
         </div>
         <div class="color-field">
@@ -156,7 +174,8 @@
     </form>
   </dialog>
 
+  <dialog id="scopeDialog" class="event-dialog scope-dialog" aria-labelledby="scopeTitle"><div class="event-form"><h2 id="scopeTitle">Actividad recurrente</h2><p id="scopeDescription"></p><button id="scopeOne" class="secondary-button" type="button">Solo esta fecha</button><button id="scopeAll" class="secondary-button" type="button">Toda la serie</button><button id="scopeCancel" class="secondary-button" type="button">Cancelar</button></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js" defer></script>
+  <script src="app-v3.js" defer></script>
 </body>
 </html>

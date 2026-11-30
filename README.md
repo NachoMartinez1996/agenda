@@ -1,4 +1,4 @@
-# Agenda — PWA
+# Agenda 3 — PWA
 
 Una agenda personal, sencilla y offline-first. No necesita cuenta ni base de datos remota.
 
@@ -9,21 +9,21 @@ Una agenda personal, sencilla y offline-first. No necesita cuenta ni base de dat
 - Eventos de un día o de varios días.
 - Horario de inicio y finalización, o modalidad «Todo el día».
 - Notas, colores y avisos opcionales.
-- Edición y eliminación de eventos.
+- Edición, eliminación y duplicación de eventos.
+- Repeticiones diarias, semanales, mensuales y anuales; intervalo personalizado de 1 a 999 unidades y varios días de la semana. Se pueden dejar sin límite o fijar una fecha de finalización.
+- Repetición mensual por fecha, posición semanal (por ejemplo, segundo jueves) o último día de semana (último jueves). Los días que no existen se omiten (por ejemplo, 31 de febrero o 29 de febrero en años no bisiestos).
+- Edición y eliminación de una sola ocurrencia o toda la serie. Si editás una sola ocurrencia, se convierte en un evento independiente; la fecha original queda excluida de la serie.
+- Vista de los próximos 30 días y búsqueda global sin necesidad de tildes. La búsqueda muestra las series una sola vez; para modificar una fecha concreta, usá el calendario o la vista de próximos días.
+- Aviso opcional un día antes.
 - Copia de seguridad mediante exportación e importación JSON.
 - Instalación como PWA y caché de la interfaz para usarla sin conexión.
 
-## Cómo probarla en una computadora
+## Actualizar desde Agenda 1 o 2
 
-El service worker no funciona abriendo `index.html` directamente con `file://`. Hay que servir la carpeta desde `localhost` o desde un sitio HTTPS.
-
-Con Python instalado, abrí una terminal dentro de esta carpeta y ejecutá:
-
-```bash
-python -m http.server 8000
-```
-
-Después entrá en `http://localhost:8000`.
+1. Exportá una copia de seguridad desde la agenda anterior.
+2. En el mismo repositorio de GitHub Pages, reemplazá los archivos y subí también los nuevos `app-v3.js` y `styles-v3.css`. Los archivos `app.js` y `styles.css` de versiones anteriores pueden quedar sin uso o eliminarse.
+3. Una vez publicada la actualización, cerrá todas las pestañas y ventanas antiguas de Agenda y abrila con conexión. Si todavía ves la anterior, recargá o cerrá y abrí nuevamente. La URL y la clave de almacenamiento son las mismas; no desinstales la PWA ni borres los datos del sitio.
+4. Comprobá que estén tus eventos y que aparezca el selector «Repetir». No vuelvas a la versión anterior luego de crear series recurrentes, porque no las interpreta.
 
 ## Cómo publicarla para instalarla en el celular
 
@@ -45,8 +45,8 @@ La aplicación puede solicitar permiso para mostrar notificaciones y comprobar l
 ## Archivos principales
 
 - `index.html`: estructura de la aplicación.
-- `styles.css`: diseño adaptable a celular y escritorio.
-- `app.js`: calendario, eventos, almacenamiento, importación/exportación y avisos.
+- `styles-v3.css`: diseño adaptable a celular y escritorio.
+- `app-v3.js`: calendario, eventos, almacenamiento, importación/exportación y avisos.
 - `manifest.json`: configuración instalable de la PWA.
 - `sw.js`: service worker y caché offline.
 - `icons/`: iconos de instalación.
