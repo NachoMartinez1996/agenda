@@ -1,5 +1,5 @@
-const CACHE_NAME = "agenda-simple-v4";
-const APP_SHELL = ["./", "./index.html", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
+const CACHE_NAME = "agenda-simple-v5";
+const APP_SHELL = ["./", "./index.html", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=2", "./pwa-dialogs.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(APP_SHELL.map(url => new Request(url, {cache:"reload"})));
