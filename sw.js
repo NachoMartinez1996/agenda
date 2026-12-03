@@ -3,6 +3,8 @@ const APP_SHELL = ["./", "./index.html", "./styles-v3.css", "./app-v3.js", "./pw
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(APP_SHELL.map(url => new Request(url, {cache:"reload"})));
+  // Solo la primera migración activa el aviso en instalaciones anteriores.
+  if ((await caches.keys()).includes('agenda-simple-v3')) await self.skipWaiting();
 
 })()));
 self.addEventListener("message", event => { if (event.data?.type === "SKIP_WAITING") event.waitUntil(self.skipWaiting()); });
