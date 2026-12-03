@@ -466,11 +466,11 @@
   }
 
   function deleteCurrentEvent() { deleteEvent(editingId, editingOccurrence); }
-  function deleteEvent(id, occurrence = null) {
+  async function deleteEvent(id, occurrence = null) {
     const event = events.find((item) => item.id === id);
     if (!event) return;
     const question = occurrence ? `¿Eliminar solo la repetición de «${event.title}» del ${dateLabel(occurrence)}?` : event.repeat ? `¿Eliminar TODA la serie de «${event.title}»? Las fechas editadas por separado se conservan.` : `¿Eliminar «${event.title}»?`;
-    if (!window.confirm(question)) return;
+    if (!await window.PWADialogs.confirm(question)) return;
     if (!saveEvents(occurrence ? events.map(item=>item.id===id ? excludeOccurrence(item,occurrence) : item) : events.filter(item => item.id !== id))) return;
     clearSentReminder(id);
     closeEventDialog();
@@ -506,12 +506,12 @@
   function importBackup(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result));
         const incoming = Array.isArray(parsed) ? parsed : parsed?.events;
         if (!Array.isArray(incoming) || !incoming.every(isValidEvent) || new Set(incoming.map(e=>e.id)).size !== incoming.length) throw new Error("Formato inválido");
-        if (!window.confirm(`La copia contiene ${incoming.length} eventos. Al importarla, reemplazará la agenda actual (${events.length} eventos). ¿Continuar?`)) return;
+        if (!await window.PWADialogs.confirm(`La copia contiene ${incoming.length} eventos. Al importarla, reemplazará la agenda actual (${events.length} eventos). ¿Continuar?`)) return;
         const next = incoming.map((item) => ({
           id: item.id || makeId(), title: item.title, startDate: item.startDate, endDate: item.endDate,
           repeat: item.repeat || null, excludedDates: [...new Set(item.excludedDates || [])],
