@@ -1,10 +1,11 @@
-const CACHE_NAME = "agenda-simple-v3";
-const APP_SHELL = ["./", "./index.html", "./styles-v3.css", "./app-v3.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
+const CACHE_NAME = "agenda-simple-v4";
+const APP_SHELL = ["./", "./index.html", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(APP_SHELL.map(url => new Request(url, {cache:"reload"})));
-  await self.skipWaiting();
+
 })()));
+self.addEventListener("message", event => { if (event.data?.type === "SKIP_WAITING") event.waitUntil(self.skipWaiting()); });
 self.addEventListener("activate", event => event.waitUntil((async () => {
   const keys = await caches.keys();
   await Promise.all(keys.filter(key => /^agenda-simple-v[0-9]+$/.test(key) && key !== CACHE_NAME).map(key => caches.delete(key)));
