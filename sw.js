@@ -1,5 +1,5 @@
-const CACHE_NAME = "agenda-simple-v13";
-const APP_SHELL = ["./", "./index.html", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=2", "./pwa-dialogs.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
+const CACHE_NAME = "agenda-simple-v14";
+const APP_SHELL = ["./", "./index.html","./pwa-contact.js?v=1", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=2", "./pwa-dialogs.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(APP_SHELL.map(url => new Request(url, {cache:"reload"})));
@@ -25,4 +25,4 @@ self.addEventListener("fetch", event => {
 });
 
 // Actualizar estos datos en cada publicación.
-self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"13","notes":"Se unificó la versión visible con la actualización y se incorporaron controles automáticos de publicación."});});
+self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"14","notes":"Agregamos Contacto y sugerencias para enviar ideas, consultas o informes de errores con el nombre y la versión de la aplicación."});});
