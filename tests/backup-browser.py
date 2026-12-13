@@ -58,7 +58,8 @@ try:
   page.locator('#addEventButton').click()
   expect(page.locator('#eventTitle')).to_have_value('')
   page.locator('#eventTitle').fill('Evento confirmado')
-  page.locator('#allDay').check()
+  page.locator('label[for=allDay]').click()
+  expect(page.locator('#allDay')).to_be_checked()
   page.locator('#eventForm button[type=submit]').click()
   expect(page.locator('#eventDialog')).to_be_hidden()
   assert page.evaluate("localStorage.getItem('agenda-simple-new-event-draft-v1')")==None
