@@ -35,6 +35,34 @@ try:
   page.reload()
   page.locator('#menuButton').wait_for()
   assert json.loads(page.evaluate('key=>localStorage.getItem(key)',key))[0]['title']=='Evento ficticio'
+  # Los borradores nuevos no se convierten en eventos hasta guardar.
+  page.locator('#addEventButton').click()
+  page.locator('#eventTitle').fill('Evento todavía sin guardar')
+  page.locator('#eventNotes').fill('Borrador de notas')
+  page.locator('#repeatKind').select_option('weekly')
+  page.locator('[data-color=purple]').click()
+  expect(page.locator('#eventDraftStatus')).to_contain_text('Borrador guardado')
+  page.reload()
+  page.locator('#addEventButton').click()
+  expect(page.locator('#eventTitle')).to_have_value('Evento todavía sin guardar')
+  expect(page.locator('#eventNotes')).to_have_value('Borrador de notas')
+  expect(page.locator('#repeatKind')).to_have_value('weekly')
+  expect(page.locator('[data-color=purple]')).to_have_attribute('aria-pressed','true')
+  assert len(json.loads(page.evaluate('key=>localStorage.getItem(key)',key)))==1
+  page.locator('#discardEventDraft').click()
+  page.locator('#pwa-dialog-cancel').click()
+  expect(page.locator('#eventTitle')).to_have_value('Evento todavía sin guardar')
+  page.locator('#discardEventDraft').click()
+  page.locator('#pwa-dialog-accept').click()
+  expect(page.locator('#eventDialog')).to_be_hidden()
+  page.locator('#addEventButton').click()
+  expect(page.locator('#eventTitle')).to_have_value('')
+  page.locator('#eventTitle').fill('Evento confirmado')
+  page.locator('#allDay').check()
+  page.locator('#eventForm button[type=submit]').click()
+  expect(page.locator('#eventDialog')).to_be_hidden()
+  assert page.evaluate("localStorage.getItem('agenda-simple-new-event-draft-v1')")==None
+  assert len(json.loads(page.evaluate('key=>localStorage.getItem(key)',key)))==2
   browser.close()
 finally:
  server.shutdown()

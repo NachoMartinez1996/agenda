@@ -6,3 +6,8 @@
 - [ ] Confirmar CI y pruebas reales (offline, actualización pospuesta, accesibilidad móvil, copia/restauración).
 - [ ] Revisar continuidad de borradores y feedback de errores según cada flujo; no reemplazar módulos propios sin pruebas.
 - [ ] Registrar evidencia antes de marcar tareas verificadas.
+
+## Versión 15 — Borrador de evento nuevo
+- Guardado local automático de campos, fecha, horario, recurrencia, notas y color; al abrir Agregar evento se recupera el borrador. Cerrar conserva; descartar requiere confirmación; guardar elimina el borrador.
+- No se crean eventos automáticamente. Edición de eventos existentes y duplicación quedan fuera de esta primera implementación para evitar sobrescrituras.
+- Prueba de recarga, cancelación, descarte y guardado añadida; confirmar CI.

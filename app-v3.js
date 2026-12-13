@@ -339,7 +339,42 @@
     elements.formError.textContent = "";
   }
 
+  const DRAFT_KEY = "agenda-simple-new-event-draft-v1";
+  const DRAFT_FIELDS = ["eventTitle","startDate","endDate","startTime","endTime","eventNotes","reminder","repeatKind","repeatInterval","repeatUnit","monthMode","repeatEndKind","repeatUntil"];
+  let newEventDraftActive = false;
+  function loadEventDraft() {
+    try {
+      const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");
+      return d?.version===1&&d.fields&&typeof d.fields==="object"&&Array.isArray(d.weekdays)&&COLORS.includes(d.color)?d:null;
+    } catch (_) { return null; }
+  }
+  function eventDraftStatus(message,discard=false) {
+    $("eventDraftStatus").textContent=message;
+    $("discardEventDraft").hidden=!discard;
+  }
+  function storeEventDraft() {
+    if(!newEventDraftActive||!elements.eventDialog.open)return;
+    const draft={version:1,fields:Object.fromEntries(DRAFT_FIELDS.map(id=>[id,$(id).value])),allDay:elements.allDay.checked,weekdays:weekdayInputs().filter(x=>x.checked).map(x=>Number(x.value)),color:selectedColor};
+    try {localStorage.setItem(DRAFT_KEY,JSON.stringify(draft));eventDraftStatus("Borrador guardado en este dispositivo. Todavía no es un evento.",true);}
+    catch (_) {eventDraftStatus("No se pudo guardar el borrador. Conservá el formulario abierto.",Boolean(loadEventDraft()));}
+  }
+  function clearEventDraft() {
+    try {localStorage.removeItem(DRAFT_KEY);return true;}catch(_){return false;}
+  }
+  function restoreEventDraft() {
+    const d=loadEventDraft();
+    if(!d)return false;
+    for(const id of DRAFT_FIELDS)if(typeof d.fields[id]==="string")$(id).value=d.fields[id];
+    elements.allDay.checked=d.allDay===true;
+    weekdayInputs().forEach(x=>x.checked=d.weekdays.includes(Number(x.value)));
+    elements.endDate.min=elements.startDate.value;
+    setColor(d.color);updateRepeatFields();updateTimeFields();
+    return true;
+  }
   function openEventDialog(event = null, occurrence = null) {
+    newEventDraftActive = !event;
+    $("eventDraftPanel").hidden=!newEventDraftActive;
+    elements.cancelButton.textContent=newEventDraftActive?"Cerrar":"Cancelar";
     editingOccurrence = occurrence;
     editingId = event ? event.id : null;
     elements.eventForm.reset();
@@ -372,6 +407,10 @@
     updateTimeFields();
     if (typeof elements.eventDialog.showModal === "function") elements.eventDialog.showModal();
     else elements.eventDialog.setAttribute("open", "");
+    if(newEventDraftActive){
+      const restored=restoreEventDraft();
+      eventDraftStatus(restored?"Borrador recuperado. Revisalo antes de guardar.":"Los cambios de este evento nuevo se guardarán como borrador.",restored);
+    }
     setTimeout(() => elements.eventTitle.focus(), 60);
   }
 
@@ -450,6 +489,8 @@
 
     const next = editingOccurrence ? [...events.map(item=>item.id===editingId ? excludeOccurrence(item,editingOccurrence) : item), newEvent] : editingId ? events.map(item => item.id === editingId ? newEvent : item) : [...events, newEvent];
     if (saveEvents(next)) {
+      if(newEventDraftActive&&!clearEventDraft())showToast("Evento guardado; no se pudo eliminar el borrador anterior.");
+      newEventDraftActive=false;
       if (!existing || reminderSignature(existing) !== reminderSignature(newEvent)) clearSentReminder(newEvent.id);
       $("searchEvents").value = ""; selectView("day");
       selectedDate = startDate;
@@ -638,6 +679,13 @@
     elements.closeDialogButton.addEventListener("click", closeEventDialog);
     elements.cancelButton.addEventListener("click", closeEventDialog);
     elements.eventForm.addEventListener("submit", handleFormSubmit);
+    elements.eventForm.addEventListener("input",storeEventDraft);
+    elements.eventForm.addEventListener("change",storeEventDraft);
+    $("discardEventDraft").addEventListener("click",async()=>{
+      if(!newEventDraftActive||!await window.PWADialogs.confirm("¿Descartar el borrador de este evento nuevo?"))return;
+      if(!clearEventDraft()){eventDraftStatus("No se pudo descartar el borrador.",true);return;}
+      newEventDraftActive=false;closeEventDialog();showToast("Borrador descartado.");
+    });
     elements.deleteEventButton.addEventListener("click", deleteCurrentEvent);
     elements.allDay.addEventListener("change", updateTimeFields);
     elements.startDate.addEventListener("change", () => {
@@ -647,7 +695,7 @@
       updateRepeatFields();
     });
     elements.endDate.addEventListener("change", () => { elements.endDate.min = elements.startDate.value; });
-    document.querySelectorAll(".color-choice").forEach((button) => button.addEventListener("click", () => setColor(button.dataset.color)));
+    document.querySelectorAll(".color-choice").forEach((button) => button.addEventListener("click", () => {setColor(button.dataset.color);storeEventDraft();}));
 
     elements.menuButton.addEventListener("click", () => {
       const open = elements.settingsMenu.hidden;
