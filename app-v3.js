@@ -134,6 +134,15 @@
     }
   }
 
+  function validBackupFields(item) {
+    if (!isValidEvent(item)) return false;
+    if (item.allDay != null && typeof item.allDay !== "boolean") return false;
+    if (item.notes != null && typeof item.notes !== "string") return false;
+    if (item.allDay) return true;
+    const time = v => typeof v === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+    return time(item.startTime) && time(item.endTime) && (item.startDate < item.endDate || item.startTime < item.endTime);
+  }
+
   function isValidEvent(item) {
     return item && typeof item.id === "string" && item.id.length > 0 && typeof item.title === "string" && item.title.trim().length > 0 && validDate(item.startDate) && validDate(item.endDate) && item.endDate >= item.startDate && validRule(item.repeat) && (!item.repeat?.until || item.repeat.until >= item.startDate) && (item.excludedDates == null || (Array.isArray(item.excludedDates) && item.excludedDates.every(validDate)));
   }
@@ -304,7 +313,7 @@
       remove.addEventListener("click", () => chooseScope(event, scope => deleteEvent(event.id, scope === "one" ? event.occurrenceDate : null)));
       const duplicate = document.createElement("button");
       duplicate.type = "button"; duplicate.className = "event-edit"; duplicate.textContent = "Duplicar";
-      duplicate.addEventListener("click", () => { openEventDialog({...event, repeat: null}); editingId = null; editingOccurrence = null; elements.dialogTitle.textContent = "Duplicar evento"; elements.formEyebrow.textContent = "NUEVO COMPROMISO"; elements.deleteEventButton.hidden = true; });
+      duplicate.addEventListener("click", () => openEventDialog({...event, repeat:null}, null, true));
       actions.append(edit, duplicate, remove);
       if (query || viewMode === "upcoming") meta.textContent = `${dateLabel(event.startDate,{weekday:"short",day:"numeric",month:"short",year:"numeric"})} · ${eventTimeDescription(event)}`;
       if (event.repeat) { const r = document.createElement("p"); r.className = "event-repeat"; r.textContent = `↻ ${repeatLabel(event)}`; copy.append(r); }
@@ -341,10 +350,17 @@
 
   const DRAFT_KEY = "agenda-simple-new-event-draft-v1";
   const DRAFT_FIELDS = ["eventTitle","startDate","endDate","startTime","endTime","eventNotes","reminder","repeatKind","repeatInterval","repeatUnit","monthMode","repeatEndKind","repeatUntil"];
-  let newEventDraftActive = false;
+  let draftKey = null, draftBase = null;
+  // Una copia y una edición de la misma fecha nunca comparten borrador.
+  function eventDraftKey(event, occurrence, duplicate) {
+    if (!event) return DRAFT_KEY;
+    return "agenda-simple-event-draft-v1:" + JSON.stringify([
+      duplicate ? "copy" : "edit", event.id, duplicate ? event.occurrenceDate || null : occurrence
+    ]);
+  }
   function loadEventDraft() {
     try {
-      const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");
+      const d=JSON.parse(localStorage.getItem(draftKey)||"null");
       return d?.version===1&&d.fields&&typeof d.fields==="object"&&Array.isArray(d.weekdays)&&COLORS.includes(d.color)?d:null;
     } catch (_) { return null; }
   }
@@ -353,13 +369,13 @@
     $("discardEventDraft").hidden=!discard;
   }
   function storeEventDraft() {
-    if(!newEventDraftActive||!elements.eventDialog.open)return;
-    const draft={version:1,fields:Object.fromEntries(DRAFT_FIELDS.map(id=>[id,$(id).value])),allDay:elements.allDay.checked,weekdays:weekdayInputs().filter(x=>x.checked).map(x=>Number(x.value)),color:selectedColor};
-    try {localStorage.setItem(DRAFT_KEY,JSON.stringify(draft));eventDraftStatus("Borrador guardado en este dispositivo. Todavía no es un evento.",true);}
+    if(!draftKey||!elements.eventDialog.open)return;
+    const draft={version:1,base:draftBase,fields:Object.fromEntries(DRAFT_FIELDS.map(id=>[id,$(id).value])),allDay:elements.allDay.checked,weekdays:weekdayInputs().filter(x=>x.checked).map(x=>Number(x.value)),color:selectedColor};
+    try {localStorage.setItem(draftKey,JSON.stringify(draft));eventDraftStatus("Borrador guardado en este dispositivo. Todavía no es un evento.",true);}
     catch (_) {eventDraftStatus("No se pudo guardar el borrador. Conservá el formulario abierto.",Boolean(loadEventDraft()));}
   }
   function clearEventDraft() {
-    try {localStorage.removeItem(DRAFT_KEY);return true;}catch(_){return false;}
+    try {localStorage.removeItem(draftKey);return true;}catch(_){return false;}
   }
   function restoreEventDraft() {
     const d=loadEventDraft();
@@ -371,17 +387,18 @@
     setColor(d.color);updateRepeatFields();updateTimeFields();
     return true;
   }
-  function openEventDialog(event = null, occurrence = null) {
-    newEventDraftActive = !event;
-    $("eventDraftPanel").hidden=!newEventDraftActive;
-    elements.cancelButton.textContent=newEventDraftActive?"Cerrar":"Cancelar";
+  function openEventDialog(event = null, occurrence = null, duplicate = false) {
+    draftKey = eventDraftKey(event, occurrence, duplicate);
+    draftBase = event ? JSON.stringify(events.find(e => e.id === event.id)) : null;
+    $("eventDraftPanel").hidden = false;
+    elements.cancelButton.textContent = "Cerrar";
     editingOccurrence = occurrence;
-    editingId = event ? event.id : null;
+    editingId = duplicate ? null : event?.id || null;
     elements.eventForm.reset();
     clearFormError();
-    elements.dialogTitle.textContent = event ? "Editar evento" : "Agregar evento";
-    elements.formEyebrow.textContent = event ? "MODIFICAR COMPROMISO" : "NUEVO COMPROMISO";
-    elements.deleteEventButton.hidden = !event;
+    elements.dialogTitle.textContent = duplicate ? "Duplicar evento" : event ? "Editar evento" : "Agregar evento";
+    elements.formEyebrow.textContent = editingId ? "MODIFICAR COMPROMISO" : "NUEVO COMPROMISO";
+    elements.deleteEventButton.hidden = !editingId;
     elements.eventTitle.value = event?.title || "";
     elements.startDate.value = event?.startDate || selectedDate;
     elements.endDate.value = event?.endDate || selectedDate;
@@ -407,9 +424,18 @@
     updateTimeFields();
     if (typeof elements.eventDialog.showModal === "function") elements.eventDialog.showModal();
     else elements.eventDialog.setAttribute("open", "");
-    if(newEventDraftActive){
-      const restored=restoreEventDraft();
-      eventDraftStatus(restored?"Borrador recuperado. Revisalo antes de guardar.":"Los cambios de este evento nuevo se guardarán como borrador.",restored);
+    const previous = loadEventDraft();
+    const restored = restoreEventDraft();
+    if (restored && editingId && previous.base !== draftBase) {
+      // Si se importó otra revisión, conservar ambos como eventos distintos.
+      editingId = editingOccurrence = null;
+      elements.deleteEventButton.hidden = true;
+      elements.dialogTitle.textContent = "Guardar como copia";
+      draftBase = previous.base;
+      eventDraftStatus("Cambió el original. El borrador se guardará como otro evento.", true);
+    } else {
+      eventDraftStatus(restored ? "Borrador recuperado. Revisalo antes de guardar." :
+        "Los cambios se guardarán como borrador en este dispositivo.", restored);
     }
     setTimeout(() => elements.eventTitle.focus(), 60);
   }
@@ -487,17 +513,20 @@
       updatedAt: new Date().toISOString()
     };
 
+    try {
+      if (JSON.stringify(loadEvents()) !== JSON.stringify(events)) return showFormError("La agenda cambió en otra pestaña. Recargá para revisar tu borrador.");
+    } catch { return showFormError("No se pudo verificar la agenda almacenada."); }
     const next = editingOccurrence ? [...events.map(item=>item.id===editingId ? excludeOccurrence(item,editingOccurrence) : item), newEvent] : editingId ? events.map(item => item.id === editingId ? newEvent : item) : [...events, newEvent];
     if (saveEvents(next)) {
-      if(newEventDraftActive&&!clearEventDraft())showToast("Evento guardado; no se pudo eliminar el borrador anterior.");
-      newEventDraftActive=false;
+      const cleared = clearEventDraft();
+      draftKey=null;
       if (!existing || reminderSignature(existing) !== reminderSignature(newEvent)) clearSentReminder(newEvent.id);
       $("searchEvents").value = ""; selectView("day");
       selectedDate = startDate;
       currentMonth = new Date(fromDateKey(startDate).getFullYear(), fromDateKey(startDate).getMonth(), 1);
       closeEventDialog();
       render();
-      showToast(editingId ? "Evento actualizado." : "Evento guardado.");
+      showToast(!cleared ? "Evento guardado. No se pudo eliminar el borrador anterior." : editingId ? "Evento actualizado." : "Evento guardado.");
     }
   }
 
@@ -541,7 +570,7 @@
     link.remove();
     URL.revokeObjectURL(url);
     closeMenu();
-    showToast("Copia de seguridad descargada.");
+    showToast("Copia preparada para descargar.");
   }
 
   function importBackup(file) {
@@ -551,7 +580,9 @@
       try {
         const parsed = JSON.parse(String(reader.result));
         const incoming = Array.isArray(parsed) ? parsed : parsed?.events;
-        if (!Array.isArray(incoming) || !incoming.every(isValidEvent) || new Set(incoming.map(e=>e.id)).size !== incoming.length) throw new Error("Formato inválido");
+        if ((parsed?.format && !/^agenda-simple-backup-v[123]$/.test(parsed.format)) ||
+            !Array.isArray(incoming) || !incoming.every(validBackupFields) || new Set(incoming.map(e=>e.id)).size !== incoming.length) throw new Error("Formato inválido");
+        if (events.length && await window.PWADialogs.confirm("¿Descargar una copia previa de los eventos actuales antes de continuar?", {accept:"Descargar copia",cancel:"Continuar sin copia"})) exportBackup();
         if (!await window.PWADialogs.confirm(`La copia contiene ${incoming.length} eventos. Al importarla, reemplazará la agenda actual (${events.length} eventos). ¿Continuar?`)) return;
         const next = incoming.map((item) => ({
           id: item.id || makeId(), title: item.title, startDate: item.startDate, endDate: item.endDate,
@@ -682,9 +713,9 @@
     elements.eventForm.addEventListener("input",storeEventDraft);
     elements.eventForm.addEventListener("change",storeEventDraft);
     $("discardEventDraft").addEventListener("click",async()=>{
-      if(!newEventDraftActive||!await window.PWADialogs.confirm("¿Descartar el borrador de este evento nuevo?"))return;
+      if(!draftKey||!await window.PWADialogs.confirm("¿Descartar este borrador? El evento original se conserva."))return;
       if(!clearEventDraft()){eventDraftStatus("No se pudo descartar el borrador.",true);return;}
-      newEventDraftActive=false;closeEventDialog();showToast("Borrador descartado.");
+      draftKey=null;closeEventDialog();showToast("Borrador descartado.");
     });
     elements.deleteEventButton.addEventListener("click", deleteCurrentEvent);
     elements.allDay.addEventListener("change", updateTimeFields);

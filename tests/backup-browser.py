@@ -64,6 +64,34 @@ try:
   expect(page.locator('#eventDialog')).to_be_hidden()
   assert page.evaluate("localStorage.getItem('agenda-simple-new-event-draft-v1')")==None
   assert len(json.loads(page.evaluate('key=>localStorage.getItem(key)',key)))==2
+  upload({'format':'otra-app','events':[]})
+  expect(page.locator('#toast')).to_contain_text('no parece ser una copia válida')
+  upload({'format':'agenda-simple-backup-v3','events':[data['events'][0],dict(data['events'][0],id='otro',allDay=False,startTime='24:59',endTime='10:00')]})
+  expect(page.locator('#toast')).to_contain_text('no parece ser una copia válida')
+  assert len(json.loads(page.evaluate('key=>localStorage.getItem(key)',key)))==2
+  edit = page.get_by_role('button',name='Editar Evento confirmado')
+  duplicate = page.get_by_role('button',name='Duplicar',exact=True).first
+  edit.click()
+  page.locator('#eventTitle').fill('Edición pendiente')
+  page.locator('#closeDialogButton').click()
+  duplicate.click()
+  expect(page.locator('#eventTitle')).to_have_value('Evento confirmado')
+  page.locator('#eventTitle').fill('Copia pendiente')
+  page.reload()
+  page.locator('#addEventButton').click()
+  expect(page.locator('#eventTitle')).to_have_value('')
+  page.locator('#cancelButton').click()
+  edit.click()
+  expect(page.locator('#eventTitle')).to_have_value('Edición pendiente')
+  page.locator('#eventForm button[type=submit]').click()
+  expect(page.locator('#eventDialog')).to_be_hidden()
+  duplicate.click()
+  expect(page.locator('#eventTitle')).to_have_value('Copia pendiente')
+  page.locator('#eventForm button[type=submit]').click()
+  expect(page.locator('#eventDialog')).to_be_hidden()
+  values=json.loads(page.evaluate('key=>localStorage.getItem(key)',key))
+  assert sorted(x['title'] for x in values)==sorted(['Evento ficticio','Edición pendiente','Copia pendiente'])
+  assert len({x['id'] for x in values})==3
   browser.close()
 finally:
  server.shutdown()
