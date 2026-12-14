@@ -1,5 +1,5 @@
-const CACHE_NAME = "agenda-simple-v15";
-const APP_SHELL = ["./", "./index.html","./pwa-contact.js?v=1", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=2", "./pwa-dialogs.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
+const CACHE_NAME = "agenda-simple-v16";
+const APP_SHELL = ["./pwa-latest.js?v=1","./", "./index.html","./pwa-contact.js?v=1", "./styles-v3.css", "./app-v3.js", "./pwa-update.js?v=4", "./pwa-dialogs.js?v=1", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll(APP_SHELL.map(url => new Request(url, {cache:"reload"})));
@@ -13,7 +13,7 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
   await Promise.all(keys.filter(key => /^agenda-simple-v[0-9]+$/.test(key) && key !== CACHE_NAME).map(key => caches.delete(key)));
   await self.clients.claim();
 })()));
-self.addEventListener("fetch", event => {
+self.addEventListener("fetch", event => {if(new URL(event.request.url).pathname===new URL("pwa-release.json",self.registration.scope).pathname)return;
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
   if (request.mode === "navigate") {
@@ -25,4 +25,4 @@ self.addEventListener("fetch", event => {
 });
 
 // Actualizar estos datos en cada publicación.
-self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"15","notes":"Agenda guarda automáticamente el borrador de un evento nuevo y permite recuperarlo después de cerrar o recargar la aplicación."});});
+self.addEventListener('message',event=>{if(event.data?.type==='PWA_GET_RELEASE_NOTES'&&event.ports[0])event.ports[0].postMessage({"type":"PWA_RELEASE_NOTES","version":"16","notes":"La búsqueda comprueba la última publicación, permite saltar versiones intermedias y muestra las novedades acumuladas disponibles antes de instalar. Se conservan los datos.","history":[["15","Agenda guarda automáticamente el borrador de un evento nuevo y permite recuperarlo después de cerrar o recargar la aplicación."],["16","La búsqueda comprueba la última publicación, permite saltar versiones intermedias y muestra las novedades acumuladas disponibles antes de instalar. Se conservan los datos."]]});});
