@@ -1,6 +1,6 @@
 # Agenda 3 — PWA
 
-Una agenda personal, sencilla y offline-first. No necesita cuenta ni base de datos remota.
+Una agenda personal, sencilla y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
 
 ## Funciones
 
@@ -17,6 +17,7 @@ Una agenda personal, sencilla y offline-first. No necesita cuenta ni base de dat
 - Aviso opcional un día antes.
 - Copia de seguridad mediante exportación e importación JSON.
 - Instalación como PWA y caché de la interfaz para usarla sin conexión.
+- Inicio de sesión opcional con Google y sincronización privada entre dispositivos mediante Firebase Cloud Firestore.
 
 ## Actualizar desde Agenda 1 o 2
 
@@ -36,7 +37,7 @@ La primera carga necesita conexión para descargar la aplicación. Después de q
 
 ## Datos y privacidad
 
-Los eventos se guardan en `localStorage` del navegador de ese dispositivo. No se envían a ningún servidor. Por eso, borrar los datos del sitio o desinstalar/limpiar el navegador puede borrar la agenda. Usá periódicamente **Opciones → Exportar copia de seguridad** y guardá el JSON en un lugar seguro. Para trasladar los eventos, instalá la PWA en el otro dispositivo y usá **Importar copia de seguridad**.
+Sin iniciar sesión, los eventos se guardan en `localStorage` del navegador de ese dispositivo. Al iniciar sesión con Google, se sincronizan en la ruta privada de Firestore correspondiente a esa cuenta. La copia local y la exportación JSON siguen disponibles. Usá periódicamente **Opciones → Exportar copia de seguridad**. La sincronización requiere configurar Authentication, el dominio autorizado y las reglas de Firestore; seguí [FIREBASE-SETUP.md](FIREBASE-SETUP.md).
 
 ## Sobre los avisos
 
