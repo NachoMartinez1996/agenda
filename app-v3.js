@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "agenda-simple-events-v1";
   const REMINDER_KEY = "agenda-simple-reminders-v1";
+  const CLOUD_TOMBSTONE_KEY = "agenda-cloud-deleted-events-v1";
   const COLORS = ["blue", "green", "orange", "purple", "pink"];
   const $ = (id) => document.getElementById(id);
 
@@ -30,6 +31,8 @@
   let deferredInstallPrompt = null;
   let toastTimeout = null;
   let swRegistration = null;
+  let cloudUser = null;
+  let cloudTombstones = loadCloudTombstones();
 
   function toDateKey(date) {
     const y = date.getFullYear();
@@ -138,10 +141,57 @@
     return item && typeof item.id === "string" && item.id.length > 0 && typeof item.title === "string" && item.title.trim().length > 0 && validDate(item.startDate) && validDate(item.endDate) && item.endDate >= item.startDate && validRule(item.repeat) && (!item.repeat?.until || item.repeat.until >= item.startDate) && (item.excludedDates == null || (Array.isArray(item.excludedDates) && item.excludedDates.every(validDate)));
   }
 
+  function loadCloudTombstones() {
+    try { const value=JSON.parse(localStorage.getItem(CLOUD_TOMBSTONE_KEY)||"{}"); return value&&typeof value==="object"&&!Array.isArray(value)?value:{}; }
+    catch (_) { return {}; }
+  }
+  function saveCloudTombstones() {
+    try { localStorage.setItem(CLOUD_TOMBSTONE_KEY,JSON.stringify(cloudTombstones)); return true; }
+    catch (error) { console.warn("No se pudo guardar el registro local de eliminaciones.",error); return false; }
+  }
+  function scheduleCloudSync() {
+    if(cloudUser&&window.AgendaCloud?.reconcile) void window.AgendaCloud.reconcile();
+  }
+  function applyCloudState(state) {
+    const incoming=Array.isArray(state.events)?state.events.filter(isValidEvent):[];
+    try {
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(incoming));
+      localStorage.setItem(CLOUD_TOMBSTONE_KEY,JSON.stringify(state.tombstones||{}));
+      events=incoming; cloudTombstones=state.tombstones||{}; render();
+    } catch(error) {
+      console.error("No se pudo guardar la agenda sincronizada localmente.",error);
+      showToast("La nube respondió, pero no se pudo guardar la copia local. Revisá el espacio disponible.");
+    }
+  }
+  function updateCloudStatus(message,kind="info") {
+    const node=$("cloudStatus"); if(!node)return;
+    node.textContent=message; node.dataset.state=kind;
+  }
+  function handleCloudAuth(user) {
+    cloudUser=user;
+    $("cloudSignIn").hidden=Boolean(user); $("cloudSignOut").hidden=!user;
+    $("cloudAccountEmail").hidden=!user; $("cloudAccountEmail").textContent=user?.email||"";
+    updateCloudStatus(user?"Cuenta conectada · preparando sincronización":"Sin sesión · los eventos quedan guardados en este dispositivo");
+    if(user&&window.AgendaCloud) {
+      window.AgendaCloud.setCallbacks({
+        getLocal:()=>({events,tombstones:cloudTombstones}),
+        apply:applyCloudState,
+        status:updateCloudStatus
+      });
+    }
+  }
   function saveEvents(next = events) {
     try {
+      const nextIds=new Set(next.map(item=>item.id));
+      for(const old of events) if(!nextIds.has(old.id)) cloudTombstones[old.id]=Date.now();
+      for(const item of next) {
+        const stamp=Date.parse(item.updatedAt||item.createdAt||"")||Date.now();
+        if(cloudTombstones[item.id]&&stamp>Number(cloudTombstones[item.id])) delete cloudTombstones[item.id];
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      saveCloudTombstones();
       events = next;
+      scheduleCloudSync();
       return true;
     } catch (error) {
       console.error("No se pudieron guardar los eventos.", error);
@@ -709,6 +759,10 @@
     elements.importButton.addEventListener("click", () => { closeMenu(); elements.importInput.click(); });
     elements.importInput.addEventListener("change", () => importBackup(elements.importInput.files?.[0]));
     elements.notificationButton.addEventListener("click", enableNotifications);
+    $("cloudSignIn").addEventListener("click",async()=>{try{if(!window.AgendaCloud)throw Error("El módulo de nube todavía está cargando.");updateCloudStatus("Abriendo Google…");await window.AgendaCloud.signIn();}catch(error){console.error("Agenda: no se pudo iniciar sesión",error);updateCloudStatus(error.code==="auth/unauthorized-domain"?"Este dominio todavía no está autorizado en Firebase Authentication.":error.code==="auth/operation-not-allowed"?"Activá Google en Firebase Authentication → Método de acceso.":"No se pudo iniciar sesión. Probá nuevamente y revisá la configuración de Firebase.","error");}});
+    $("cloudSignOut").addEventListener("click",async()=>{try{await window.AgendaCloud.signOut();updateCloudStatus("Sesión cerrada. Tus eventos locales se conservaron.");}catch(error){console.error(error);updateCloudStatus("No se pudo cerrar la sesión.","error");}});
+    window.addEventListener("agenda-cloud-auth",event=>handleCloudAuth(event.detail));
+    window.addEventListener("online",()=>scheduleCloudSync());
     window.addEventListener("online", updateConnectionStatus);
     window.addEventListener("offline", updateConnectionStatus);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); checkReminders(); } });
@@ -736,6 +790,7 @@
     attachEvents();
     render();
     updateConnectionStatus();
+    if(window.AgendaCloud?.getUser()) handleCloudAuth({email:window.AgendaCloud.getUser().email||""});
     registerServiceWorker();
     if ("Notification" in window && Notification.permission === "granted") {
       elements.notificationButton.innerHTML = "<span>✓</span> Avisos activados";
