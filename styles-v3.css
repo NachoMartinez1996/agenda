@@ -231,3 +231,7 @@ h1 { margin-bottom: 0; font-size: clamp(27px, 7vw, 34px); line-height: 1.05; let
 .money-primary:disabled,.money-small:disabled{opacity:.6;cursor:not-allowed}
 .organizer-nav button:focus-visible,.money-small:focus-visible,.money-primary:focus-visible{outline:2px solid var(--green-dark);outline-offset:2px}
 @media(max-width:360px){.money-card{padding:12px}.money-entry{grid-template-columns:1fr}.money-amount{text-align:left;max-width:none}.money-entry-actions{grid-column:1}}
+
+/* Pendientes: tres acciones deben caber también en móviles estrechos. */
+.money-entry-actions{flex-wrap:wrap}.money-entry-actions button{max-width:100%}
+.money-summary strong+span{margin-top:10px}
