@@ -1,14 +1,15 @@
 // Agenda · Firebase Authentication + Cloud Firestore
 // The web API key identifies this Firebase project; access is protected by Authentication and Firestore Rules.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getAuth, setPersistence, browserLocalPersistence, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const firebaseConfig = { apiKey:"AIzaSyAZ8DZMx9-kfEo_3bBRXToyGP5uflHLk3w", authDomain:"agenda-5cc0e.firebaseapp.com", projectId:"agenda-5cc0e", storageBucket:"agenda-5cc0e.firebasestorage.app", messagingSenderId:"729997549361", appId:"1:729997549361:web:7ece8f1be6690f37b31a10", measurementId:"G-NDT8HJ292L" };
 const app=initializeApp(firebaseConfig), auth=getAuth(app);
 let db;
 try { db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})}); }
 catch(error){ console.warn("Agenda: caché persistente de Firestore no disponible; se usa la caché predeterminada.",error); db=getFirestore(app); }
 const provider=new GoogleAuthProvider(); provider.setCustomParameters({prompt:"select_account"});
+let authReady=false;
 let activeUid=null,unsubscribe=null,snapshotDocs=[],running=false,pending=false,callbacks=null;
 function emitStatus(message,kind="info"){callbacks?.status?.(message,kind);}
 function millis(value){if(typeof value==="number"&&Number.isFinite(value))return value;const n=Date.parse(value||"");return Number.isFinite(n)?n:0;}
@@ -41,5 +42,34 @@ function startForUser(user){
  unsubscribe?.();unsubscribe=null;activeUid=user?.uid||null;snapshotDocs=[];if(!user)return;emitStatus("Conectando tu agenda con la nube…");
  unsubscribe=onSnapshot(collection(db,"users",user.uid,"events"),{includeMetadataChanges:true},snapshot=>{snapshotDocs=snapshot.docs.map(x=>({id:x.id,data:x.data()}));void reconcile();},error=>{console.error("Agenda: error de lectura en Firestore",error);emitStatus("No se pudo acceder a la nube. Comprobá que las reglas de Firestore estén publicadas.","error");});
 }
-onAuthStateChanged(auth,user=>{startForUser(user);window.dispatchEvent(new CustomEvent("agenda-cloud-auth",{detail:user?{uid:user.uid,displayName:user.displayName||"",email:user.email||"",photoURL:user.photoURL||""}:null}));});
-window.AgendaCloud={signIn:()=>signInWithPopup(auth,provider),signOut:()=>signOut(auth),reconcile,setCallbacks(value){callbacks=value;if(auth.currentUser){startForUser(auth.currentUser);void reconcile();}},getUser(){return auth.currentUser;}};
+onAuthStateChanged(auth,user=>{authReady=true;startForUser(user);window.dispatchEvent(new CustomEvent("agenda-cloud-auth",{detail:user?{uid:user.uid,displayName:user.displayName||"",email:user.email||"",photoURL:user.photoURL||""}:null}));});
+window.AgendaCloud={signIn:async()=>{await setPersistence(auth,browserLocalPersistence);return signInWithPopup(auth,provider);},signOut:()=>signOut(auth),reconcile,setCallbacks(value){callbacks=value;if(auth.currentUser){startForUser(auth.currentUser);void reconcile();}},getUser(){return auth.currentUser;}};
+
+/* Money uses an independent collection; authentication is shared, never the event ledger. */
+window.AgendaMoneyTransport={
+ getSession(){return authReady?{uid:auth.currentUser?.uid||null}:null;},
+ subscribe(uid,onData,onError){
+  if(auth.currentUser?.uid!==uid)throw Error("La cuenta de dinero no está autorizada.");
+  return onSnapshot(collection(db,"users",uid,"money"),{includeMetadataChanges:true},snapshot=>{
+   if(auth.currentUser?.uid!==uid)return;
+   if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites){onData(null,{cached:true});return;}
+   const records=Object.create(null);
+   try{
+    for(const item of snapshot.docs){const key=decodeURIComponent(item.id),data=item.data();records[key]={rev:data.rev,value:data.value};}
+    onData(records,{cached:false});
+   }catch(error){onError(error);}
+  },onError);
+ },
+ async push(uid,key,op){
+  if(auth.currentUser?.uid!==uid)throw Error("La cuenta de dinero cambió.");
+  const ref=doc(db,"users",uid,"money",encodeURIComponent(key));
+  return runTransaction(db,async tx=>{
+   if(auth.currentUser?.uid!==uid)throw Error("La cuenta de dinero cambió.");
+   const snap=await tx.get(ref),remote=snap.exists()?snap.data():null;
+   if(!window.MoneySyncCore.canWrite(remote,op))return {conflict:true};
+   if(remote?.rev!==op.rev)tx.set(ref,{rev:op.rev,value:op.value});
+   return {conflict:false};
+  });
+ }
+};
+window.dispatchEvent(new Event("agenda-money-transport-ready"));
