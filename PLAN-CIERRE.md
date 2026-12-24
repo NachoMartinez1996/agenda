@@ -19,3 +19,7 @@
 - [x] Meta, manifiesto, versión visible, novedades acumuladas, caché y control de preparación offline actualizados en conjunto; control estático aprobado.
 - [x] Pruebas Node de aritmética, validación, transferencias, edición, eliminación, filtros y respaldo aprobadas.
 - [ ] Ejecutar tests/money_browser.py: Chromium del entorno de edición no pudo arrancar (binario ausente); queda pendiente verificar interfaz real, actualización pospuesta y modo offline en un dispositivo, además de restauración.
+
+## Versión 20 — Egresos pendientes
+- Saldos actuales, comprometidos y libres separados; fecha prevista opcional; confirmación manual convierte el compromiso en egreso real con el mismo ID; edición y cancelación; respaldo local compatible con datos previos.
+- Pruebas unitarias de saldo, pago único, cancelación, filtros y respaldo. Prueba de navegador ampliada; verificar en un dispositivo la interfaz y el modo sin conexión.

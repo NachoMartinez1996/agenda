@@ -1,4 +1,4 @@
-# Agenda — Organizador personal (versión 19)
+# Agenda — Organizador personal (versión 20)
 
 Un organizador personal de calendario y dinero, sencillo y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
 
@@ -20,6 +20,7 @@ Un organizador personal de calendario y dinero, sencillo y offline-first. Funcio
 - Inicio de sesión opcional con Google y sincronización privada entre dispositivos mediante Firebase Cloud Firestore.
 
 ## Dinero
+- Los egresos pendientes pueden registrarse con o sin fecha prevista. Se muestran por separado del historial y no alteran los saldos reales ni los gastos del período. El saldo libre descuenta los compromisos; al marcar un pendiente como pagado pasa a gasto real con fecha de hoy, una sola vez. Se puede editar o cancelar antes de pagarlo. Las fechas vencidas no se descuentan automáticamente.
 - Ingresá los saldos iniciales en efectivo y digital (ARS); se suman los ingresos y se restan los egresos automáticamente. Los valores negativos se muestran para señalar diferencias, sin ocultar movimientos.
 - Guardá concepto, importe, medio y fecha; la categoría es opcional. Las transferencias propias restan de un medio y suman al otro sin variar el total ni los ingresos/egresos del período.
 - Editá o eliminá movimientos (el saldo vuelve a calcularse); consultá el historial por mes, medio, tipo o texto. El resumen y las categorías corresponden al período completo, no al resultado filtrado.
