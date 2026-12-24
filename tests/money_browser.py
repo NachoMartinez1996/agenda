@@ -21,6 +21,13 @@ with sync_playwright() as pw:
  def add(kind,account,amount,title):
   page.select_option('#moneyKind',kind);page.select_option('#moneyAccount',account);page.fill('#moneyAmount',amount);page.fill('#moneyTitle',title);page.click('#moneySave');expect(page.locator('#moneyStatus')).to_contain_text('guardado')
  balance(20000,50000,70000)
+ add('pending','cash','5000','Devolver a mamá');balance(20000,50000,70000)
+ expect(page.locator('#moneyPendingList')).to_contain_text('Sin fecha prevista')
+ page.get_by_role('button',name='Marcar pagado Devolver a mamá').click();page.click('#pwa-dialog-accept');expect(page.locator('#moneyStatus')).to_contain_text('Pago registrado');balance(15000,50000,65000)
+ expect(page.locator('#moneyPendingCount')).to_have_text('0 egresos pendientes')
+ page.get_by_role('button',name='Eliminar Devolver a mamá').click();page.click('#pwa-dialog-accept');expect(page.locator('#moneyStatus')).to_contain_text('eliminado');balance(20000,50000,70000)
+ add('pending','digital','1000','Pago cancelado')
+ page.get_by_role('button',name='Cancelar pendiente Pago cancelado').click();page.click('#pwa-dialog-accept');expect(page.locator('#moneyStatus')).to_contain_text('cancelado');balance(20000,50000,70000)
  add('expense','cash','3500','Colectivo');balance(16500,50000,66500)
  add('income','digital','10000','Honorarios');balance(16500,60000,76500)
  add('transfer','digital','5000','Retiro');balance(21500,55000,76500)
