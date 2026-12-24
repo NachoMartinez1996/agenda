@@ -1,7 +1,7 @@
 /* Organizador · Registro monetario local, en centavos de ARS. */
 (function (root) {
   "use strict";
-  const KEY = "agenda-money-v1", DRAFT = "agenda-money-draft-v1", MAX = 100000000000, LIMIT = 20000;
+  const KEY = "agenda-money-v1", DRAFT = "agenda-money-draft-v1", PROFILE = "agenda-money-active-account-v1", MAX = 100000000000, LIMIT = 20000;
   const accounts = ["cash", "digital"], kinds = ["expense", "income", "transfer", "pending"];
   const categories = ["Sin categoría", "Alimentación", "Transporte", "Trabajo", "Hogar", "Salud", "Ocio", "Compras", "Servicios", "Otros"];
   const empty = () => ({version:1, opening:{cash:0,digital:0}, initialized:false, entries:[]});
@@ -38,24 +38,48 @@
   function filter(s,{month="",account="",kind="",query=""}={}){const norm=v=>String(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();return s.entries.filter(e=>e.kind!=="pending"&&(!month||e.date.startsWith(month+"-"))&&(!account||e.account===account||e.kind==="transfer")&&(!kind||e.kind===kind)&&(!query||norm(e.title+" "+e.category).includes(norm(query.trim())))).sort((a,b)=>b.date.localeCompare(a.date)||b.created.localeCompare(a.created)||b.id.localeCompare(a.id));}
   const API={empty,cents,validate,balances,totals,change,remove,filter,validDate,planned,settle};
   if(typeof module!=="undefined"&&module.exports){module.exports=API;return;}
+  const core=root.MoneySyncCore;
   const $=id=>document.getElementById(id), money=$("moneyPanel");
   if(!money)return;
   const fmt=new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",minimumFractionDigits:2});
   const format=n=>fmt.format(n/100), accountName=a=>a==="cash"?"Efectivo":"Digital", kindName=k=>({expense:"Gasto",income:"Ingreso",transfer:"Transferencia",pending:"Egreso pendiente"})[k];
   const dateNow=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
   const dateLabel=s=>new Intl.DateTimeFormat("es-AR",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(s+"T00:00:00Z"));
-  let state=empty(), raw=null, readable=true, editing=null, editingSnapshot=null, offset=0, busy=false;
+  let uid=null;try{uid=localStorage.getItem(PROFILE)||null;}catch{}
+  const scopeKey=()=>uid?KEY+":uid:"+encodeURIComponent(uid):KEY;
+  const draftKey=()=>uid?DRAFT+":uid:"+encodeURIComponent(uid):DRAFT;
+  const revision=()=>root.crypto?.randomUUID?.()||Date.now()+"-"+Math.random();
+  let env=core.fresh(), state=empty(), raw=null, readable=true, editing=null, editingSnapshot=null, offset=0, busy=false;
+  let unsubscribe=null, authUid=null, serverReady=false, syncError="", running=false, requested=false, generation=0;
+  function loadData(data,account=uid){
+    if(account){const value=data===null?core.fresh():core.validate(JSON.parse(data),API);return {env:value,state:core.ledger(value,API)};}
+    return {env:core.fresh(),state:data===null?empty():validate(JSON.parse(data))};
+  }
+  function localGuest(){try{let value=localStorage.getItem(KEY);return value?validate(JSON.parse(value)):empty();}catch{return null;}}
+  function hasData(s){return !!s&&(s.initialized||s.entries.length>0);}
+  function linkAllowed(){return !!uid&&serverReady&&readable&&!Object.keys(env.records).length&&!Object.keys(env.pending).length&&hasData(localGuest());}
+  function syncUI(){
+    const count=Object.keys(env.pending).length, conflicts=core.conflictKeys(env);
+    $("moneySyncStatus").textContent=!uid?"Modo local · iniciá sesión con Google para sincronizar.":syncError?syncError:authUid!==uid?"Cuenta guardada · disponible sin conexión. Esperando recuperar la sesión.":!serverReady?"Esperando conexión y confirmación de Firebase…":conflicts.length?"Hay cambios distintos en otro dispositivo. Revisá los conflictos.":count?count+" cambios pendientes de confirmación": "Sincronizado con Firebase";
+    $("moneySyncStatus").classList.toggle("money-danger",!!syncError||!!conflicts.length);
+    $("moneySyncNow").hidden=!uid; $("moneyLinkLocal").hidden=!linkAllowed();
+    $("moneyLocalNotice").hidden=!uid||!hasData(localGuest())||linkAllowed()||hasData(state);
+    $("moneyConflict").hidden=!uid||!conflicts.length;
+    $("moneyConflict").textContent="Revisar conflicto ("+conflicts.length+")";
+  }
   const report=(msg,error=false)=>{$("moneyStatus").textContent=msg;$("moneyStatus").classList.toggle("money-danger",error);};
-  function read(){try{raw=localStorage.getItem(KEY);state=raw===null?empty():validate(JSON.parse(raw));readable=true;}catch(e){readable=false;report("No se pudieron leer los datos de dinero. No se sobrescribirán; conservá una copia y revisá el almacenamiento.",true);}}
+  function read(){try{raw=localStorage.getItem(scopeKey());const data=loadData(raw);state=data.state;env=data.env;readable=true;}catch(e){readable=false;state=empty();env=core.fresh();report("No se pudieron leer los datos de dinero. No se sobrescribirán; conservá una copia y revisá el almacenamiento.",true);}}
   async function commit(next){
-    const expected=raw;
+    const expected=raw, key=scopeKey(), account=uid;
     const write=()=>{
     if(!readable)throw Error("El almacenamiento no está disponible o está dañado.");
-    const valid=validate(next), serialized=JSON.stringify(valid);
-    if(localStorage.getItem(KEY)!==expected){read();render();throw Error("Otra pestaña cambió los datos. Revisá los cambios y volvé a intentar.");}
-    localStorage.setItem(KEY,serialized); raw=serialized;state=valid;render();
+    if(scopeKey()!==key)throw Error("La cuenta cambió. Volvé a intentar.");
+    const valid=validate(next), nextEnv=account?core.edit(env,valid,API,revision):env, serialized=JSON.stringify(account?nextEnv:valid);
+    if(localStorage.getItem(key)!==expected){read();render();throw Error("Otra pestaña cambió los datos. Revisá los cambios y volvé a intentar.");}
+    localStorage.setItem(key,serialized); raw=serialized;env=nextEnv;state=account?core.ledger(env,API):valid;render();
     };
-    if(navigator.locks?.request)await navigator.locks.request(KEY,{mode:"exclusive"},write);else write();
+    if(navigator.locks?.request)await navigator.locks.request(key,{mode:"exclusive"},write);else write();
+    if(account)void runSync();
   }
   function todayForm(){ $("moneyDate").value=$("moneyKind").value==="pending"?"":dateNow();}
   function updateType(){
@@ -70,11 +94,11 @@
   function resetForm(kind="expense"){editing=null;editingSnapshot=null;$("moneyForm").reset();$("moneyKind").value=kind;todayForm();$("moneyFormTitle").textContent="Registrar movimiento";$("moneySave").textContent="Guardar movimiento";$("moneyCancel").hidden=true;updateType();}
   function draft(){
     if(editing)return;
-    try{localStorage.setItem(DRAFT,JSON.stringify({kind:$("moneyKind").value,account:$("moneyAccount").value,amount:$("moneyAmount").value,title:$("moneyTitle").value,date:$("moneyDate").value,category:$("moneyCategory").value}));}
+    try{localStorage.setItem(draftKey(),JSON.stringify({kind:$("moneyKind").value,account:$("moneyAccount").value,amount:$("moneyAmount").value,title:$("moneyTitle").value,date:$("moneyDate").value,category:$("moneyCategory").value}));}
     catch{report("No se pudo conservar el borrador de dinero.",true);}
   }
   function restoreDraft(){
-    try{const d=JSON.parse(localStorage.getItem(DRAFT)||"null");if(!d)return;
+    try{const d=JSON.parse(localStorage.getItem(draftKey())||"null");if(!d)return;
       for(const [id,val,allowed] of [["moneyKind",d.kind,kinds],["moneyAccount",d.account,accounts],["moneyCategory",d.category,categories]])if(allowed.includes(val))$(id).value=val;
       if(typeof d.amount==="string")$("moneyAmount").value=d.amount.slice(0,20);
       if(typeof d.title==="string")$("moneyTitle").value=d.title.slice(0,120);
@@ -82,7 +106,7 @@
       updateType();
     }catch{}
   }
-  function clearDraft(){try{localStorage.removeItem(DRAFT);}catch{}}
+  function clearDraft(){try{localStorage.removeItem(draftKey());}catch{}}
   function render(){
     const b=balances(state);
     for(const a of ["cash","digital","total"]){const el=$("moneyBalance"+a[0].toUpperCase()+a.slice(1));el.textContent=readable?format(b[a]):"—";el.classList.toggle("money-danger",readable&&b[a]<0);}
@@ -116,6 +140,7 @@
       const row=document.createElement("div");row.className="money-category";const text=document.createElement("span"),num=document.createElement("strong");text.textContent=name;num.textContent=format(val);row.append(text,num);breakdown.append(row);
     }
     $("moneyCategories").hidden=!cats.size||!readable;
+    syncUI();
   }
   function entryCard(e,pending=false){
       const card=document.createElement("article");card.className="money-entry";
@@ -128,10 +153,10 @@
       card.append(info,amount,actions);return card;
     }
   async function pay(e){
-    const expected=JSON.stringify(e);
+    const expected=JSON.stringify(e), scope=scopeKey();
     if(!await root.PWADialogs.confirm("¿Ya pagaste "+e.title+" por "+format(e.amount)+" en "+accountName(e.account)+"? Se descontará del saldo real con fecha de hoy.",{title:"Confirmar pago",accept:"Marcar pagado"}))return;
     try{
-      if(JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El egreso cambió o ya fue pagado. Revisalo antes de continuar.");
+      if(scopeKey()!==scope||JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El egreso cambió o ya fue pagado. Revisalo antes de continuar.");
       const date=dateNow();
       await commit(settle(state,e.id,date));
       if(editing===e.id){resetForm();restoreDraft();}
@@ -146,7 +171,7 @@
   async function del(e){
     const expected=JSON.stringify(e);
     if(!await root.PWADialogs.confirm(e.kind==="pending"?"¿Cancelar "+e.title+"? No se descontará dinero.":"¿Eliminar "+e.title+"? El saldo se recalculará.",{title:e.kind==="pending"?"Cancelar pendiente":"Eliminar movimiento",accept:e.kind==="pending"?"Cancelar pendiente":"Eliminar"}))return;
-    try{if(JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El movimiento cambió. Revisalo antes de eliminarlo.");await commit(remove(state,e.id));if(editing===e.id){resetForm();restoreDraft();}report(e.kind==="pending"?"Egreso pendiente cancelado.":"Movimiento eliminado.");}catch(error){report(error.message,true);}
+    try{if(scopeKey()!==scope||JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El movimiento cambió. Revisalo antes de eliminarlo.");await commit(remove(state,e.id));if(editing===e.id){resetForm();restoreDraft();}report(e.kind==="pending"?"Egreso pendiente cancelado.":"Movimiento eliminado.");}catch(error){report(error.message,true);}
   }
   function selectView(isMoney,focus=false){$("calendarPanel").hidden=isMoney;money.hidden=!isMoney;$("tabCalendar").setAttribute("aria-pressed",String(!isMoney));$("tabMoney").setAttribute("aria-pressed",String(isMoney));if(isMoney){render();if(focus)$("moneyHeading").focus({preventScroll:true});}}
   $("tabCalendar").addEventListener("click",()=>selectView(false));$("tabMoney").addEventListener("click",()=>selectView(true,true));
@@ -176,7 +201,7 @@
   $("moneyThisMonth").addEventListener("click",()=>{$("moneyMonth").value=dateNow().slice(0,7);offset=0;render();});
   $("moneyMore").addEventListener("click",()=>{offset+=30;render();});
   $("moneyExport").addEventListener("click",()=>{try{
-    const body=readable?JSON.stringify({format:"agenda-money-backup-v1",data:state},null,2):localStorage.getItem(KEY);
+    const body=readable?JSON.stringify({format:"agenda-money-backup-v1",data:state},null,2):localStorage.getItem(scopeKey());
     if(body==null)throw Error("No hay datos disponibles para exportar.");
     const url=URL.createObjectURL(new Blob([body],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="agenda-dinero-"+dateNow()+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);report("Copia de dinero preparada para descargar.");
   }catch(e){report(e.message,true);}});
@@ -184,13 +209,98 @@
   $("moneyImportFile").addEventListener("change",async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;try{
     if(f.size>10000000)throw Error("La copia es demasiado grande.");
     const payload=JSON.parse(await f.text());if(payload.format!=="agenda-money-backup-v1")throw Error("Elegí una copia exportada desde Dinero.");
-    const next=validate(payload.data), before=raw;
+    const next=validate(payload.data), before=raw, scope=scopeKey();
     if(!readable)throw Error("No es seguro reemplazar los datos dañados. Exportá primero la copia original.");
     if(!await root.PWADialogs.confirm("Esto reemplazará los saldos y movimientos de dinero de este dispositivo. Exportá la copia actual antes de continuar.",{title:"Restaurar dinero",accept:"Reemplazar"}))return;
-    if(raw!==before)throw Error("Los datos cambiaron durante la confirmación. Revisalos y volvé a importar.");
+    if(scopeKey()!==scope||raw!==before)throw Error("Los datos cambiaron durante la confirmación. Revisalos y volvé a importar.");
     await commit(next);resetForm();clearDraft();offset=0;render();report("Copia de dinero restaurada.");
   }catch(error){report(error.message,true);}});
-  window.addEventListener("storage",ev=>{if(ev.key===KEY){read();render();report(readable?"Datos actualizados desde otra pestaña.":"No se pudieron leer los datos actualizados.",!readable);}});
+  window.addEventListener("storage",ev=>{if(ev.key===PROFILE&&uid&&ev.newValue!==uid&&authUid!==uid){setSession(null);return;}if(ev.key===scopeKey()){read();render();report(readable?"Datos actualizados desde otra pestaña.":"No se pudieron leer los datos actualizados.",!readable);void runSync();}});
+
+  // Apply authoritative snapshots and conflict decisions to the active account atomically.
+  async function mutateEnvelope(account,transform){
+    const key=KEY+":uid:"+encodeURIComponent(account);
+    const write=()=>{
+      if(uid!==account) return false;
+      const current=localStorage.getItem(key), data=loadData(current,account);
+      const next=core.validate(transform(data.env),API), serialized=JSON.stringify(next);
+      if(localStorage.getItem(key)!==current)throw Error("Otra pestaña cambió los datos; reintentá.");
+      if(serialized!==current)localStorage.setItem(key,serialized);
+      raw=serialized;env=next;state=core.ledger(next,API);readable=true;render();return true;
+    };
+    return navigator.locks?.request?await navigator.locks.request(key,{mode:"exclusive"},write):write();
+  }
+  function errorSync(error){console.warn("Agenda dinero: sincronización no completada",error?.code||error?.message);syncError=error?.code==="permission-denied"?"Firebase denegó el acceso a Dinero. Publicá las reglas nuevas y reintentá.":"No se pudo sincronizar. Los cambios guardados siguen en este dispositivo.";syncUI();}
+  async function runSync(){
+    if(!uid||authUid!==uid||!serverReady||!readable||!navigator.onLine||!root.AgendaMoneyTransport){syncUI();return;}
+    requested=true;if(running)return;running=true;
+    const account=uid, session=generation;
+    try{
+      while(requested&&account===uid&&session===generation&&serverReady){
+        requested=false;
+        const conflicts=new Set(core.conflictKeys(env));
+        for(const [key,op] of Object.entries(env.pending)){
+          if(account!==uid||session!==generation||!serverReady)break;
+          if(conflicts.has(key)||env.pending[key]?.rev!==op.rev)continue;
+          const result=await root.AgendaMoneyTransport.push(account,key,op);
+          // Keep the outbox until an authoritative snapshot confirms the exact revision.
+          if(result.conflict)continue;
+        }
+      }
+      if(session===generation){syncError="";syncUI();}
+    }catch(error){if(session===generation)errorSync(error);}
+    finally{running=false;if(requested&&serverReady)void runSync();}
+  }
+  function connect(){
+    unsubscribe?.();unsubscribe=null;serverReady=false;syncError="";const session=++generation,account=uid;
+    if(!account||authUid!==account||!root.AgendaMoneyTransport){syncUI();return;}
+    try{
+      unsubscribe=root.AgendaMoneyTransport.subscribe(account,async (records,meta)=>{
+        if(session!==generation||uid!==account)return;
+        if(meta.cached){serverReady=false;syncUI();return;}
+        try{
+          const ok=await mutateEnvelope(account,current=>{if(session!==generation)throw Error("Sesión de sincronización anterior.");return core.acceptSnapshot(current,records,API);});
+          if(!ok||session!==generation)return;serverReady=true;syncError="";syncUI();void runSync();
+        }catch(error){serverReady=false;errorSync(error);}
+      },error=>{if(session===generation){serverReady=false;errorSync(error);}});
+    }catch(error){errorSync(error);}
+    syncUI();
+  }
+  function setSession(account){
+    const next=account||null;authUid=next;
+    if(next!==uid){
+      unsubscribe?.();unsubscribe=null;generation++;serverReady=false;syncError="";
+      uid=next;
+      try{if(uid)localStorage.setItem(PROFILE,uid);else localStorage.removeItem(PROFILE);}catch{}
+      if($("moneyOpeningDialog").open)$("moneyOpeningDialog").close();
+      resetForm();read();restoreDraft();offset=0;render();
+    }
+    connect();
+  }
+  function checkSession(){const session=root.AgendaMoneyTransport?.getSession();if(session)setSession(session.uid);}
+  root.addEventListener("agenda-cloud-auth",ev=>setSession(ev.detail?.uid||null));
+  root.addEventListener("agenda-money-transport-ready",checkSession);
+  root.addEventListener("online",()=>{if(uid&&authUid===uid)connect();});
+  root.addEventListener("offline",()=>{serverReady=false;syncUI();});
+  $("moneySyncNow").addEventListener("click",()=>{checkSession();if(uid&&authUid===uid)connect();});
+  $("moneyLinkLocal").addEventListener("click",async()=>{
+    const account=uid;if(!linkAllowed())return;
+    const guest=localGuest();
+    if(!await root.PWADialogs.confirm("¿Vincular la agenda de dinero local con esta cuenta de Google? Se copiarán los saldos y movimientos; la copia local anterior se conservará.",{title:"Vincular dinero",accept:"Vincular"}))return;
+    try{if(uid!==account||!linkAllowed()||JSON.stringify(localGuest())!==JSON.stringify(guest))throw Error("Los datos cambiaron. Revisalos y volvé a intentar.");await commit(guest);report("Datos vinculados. Esperando confirmación de la nube.");}catch(error){report(error.message,true);}
+  });
+  function describe(value){if(value===null||value===undefined)return "Eliminado o inexistente";if(value.opening)return "Saldo inicial: efectivo "+format(value.opening.cash)+", digital "+format(value.opening.digital);return value.title+" · "+kindName(value.kind)+" · "+format(value.amount)+" · "+accountName(value.account)+(value.date?" · "+dateLabel(value.date):"");}
+  $("moneyConflict").addEventListener("click",async()=>{
+    const account=uid,key=core.conflictKeys(env)[0];if(!account||!key)return;
+    const p=env.pending[key],remote=env.records[key], expected=JSON.stringify({p,remote});
+    const answer=await root.PWADialogs.confirm("En este dispositivo: "+describe(p.value)+"\nEn Firebase: "+describe(remote?.value)+"\n¿Conservar el cambio de este dispositivo? Si cancelás, el conflicto queda pendiente.",{title:"Conflicto de sincronización",accept:"Conservar mi cambio",cancel:"Cancelar"});
+    if(!answer){
+      // A second explicit confirmation is necessary before discarding local data.
+      const useRemote=await root.PWADialogs.confirm("¿Preferís usar la versión de Firebase? Se descartará únicamente el cambio local en conflicto.",{title:"Usar versión de Firebase",accept:"Usar Firebase",cancel:"Seguir revisando"});
+      if(!useRemote)return;
+    }
+    try{await mutateEnvelope(account,current=>{if(JSON.stringify({p:current.pending[key],remote:current.records[key]})!==expected)throw Error("El conflicto cambió. Revisalo otra vez.");return core.resolve(current,key,answer?"local":"remote",API,revision);});void runSync();}catch(error){report(error.message,true);}
+  });
   categories.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("moneyCategory").append(o);});
-  read();resetForm();restoreDraft();$("moneyMonth").value=dateNow().slice(0,7);render();
+  read();resetForm();restoreDraft();$("moneyMonth").value=dateNow().slice(0,7);render();checkSession();
 })(typeof window!=="undefined"?window:globalThis);

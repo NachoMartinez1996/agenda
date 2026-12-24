@@ -23,3 +23,8 @@
 ## Versión 20 — Egresos pendientes
 - Saldos actuales, comprometidos y libres separados; fecha prevista opcional; confirmación manual convierte el compromiso en egreso real con el mismo ID; edición y cancelación; respaldo local compatible con datos previos.
 - Pruebas unitarias de saldo, pago único, cancelación, filtros y respaldo. Prueba de navegador ampliada; verificar en un dispositivo la interfaz y el modo sin conexión.
+
+## Versión 21 — Sincronización financiera
+- Perfil local separado del perfil por UID, migración explícita y copia original conservada. Cola local persistente, revisiones por registro y tombstones; conflicto del mismo registro requiere decisión explícita. Confirmación solo desde snapshot del servidor.
+- Reglas privadas users/{uid}/money; publicar en Firebase Console y verificar con dos dispositivos/usuarios, offline y reconexión. Los datos locales siguen disponibles si las reglas no están desplegadas.
+- Aprobadas 11 pruebas Node (6 de sincronización, 5 de dinero) y control estático PWA. Simulación de dos dispositivos y reinicio de cola; todavía no se certifica nube real ni pruebas de navegador.

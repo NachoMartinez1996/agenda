@@ -1,4 +1,4 @@
-# Agenda — Organizador personal (versión 20)
+# Agenda — Organizador personal (versión 21)
 
 Un organizador personal de calendario y dinero, sencillo y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
 
@@ -25,7 +25,7 @@ Un organizador personal de calendario y dinero, sencillo y offline-first. Funcio
 - Guardá concepto, importe, medio y fecha; la categoría es opcional. Las transferencias propias restan de un medio y suman al otro sin variar el total ni los ingresos/egresos del período.
 - Editá o eliminá movimientos (el saldo vuelve a calcularse); consultá el historial por mes, medio, tipo o texto. El resumen y las categorías corresponden al período completo, no al resultado filtrado.
 - Los importes se guardan en centavos enteros. Cargá el saldo que tenías **antes de registrar** los movimientos; editarlo después modifica el punto de partida, no borra el historial.
-- Por privacidad, Dinero utiliza almacenamiento local independiente y no se sube a Firebase. Exportá/restaurá una copia JSON desde la propia sección. No incluye eventos ni credenciales. Borrar los datos del navegador puede borrar los movimientos.
+- Dinero utiliza almacenamiento local por cuenta y sincronización privada mediante Firebase al conectar Google. Los cambios offline quedan pendientes; los conflictos se revisan explícitamente. Vinculá los datos anteriores cuando el perfil remoto esté vacío. Exportá/restaurá copias JSON independientes del calendario; borrar los datos locales antes de sincronizar puede perder cambios pendientes. Para activar la nube publicá las reglas actualizadas (FIREBASE-SETUP.md).
 - Prueba lógica: `node --test tests/money.test.cjs`. Prueba de interfaz (servidor local + Playwright con Chromium): `python tests/money_browser.py`.
 
 ## Actualizar desde Agenda 1 o 2
