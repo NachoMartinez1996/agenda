@@ -30,11 +30,16 @@
     details.addEventListener('toggle',()=>{if(details.open)loadReleaseNotes(reg?.waiting);});
     document.body.appendChild(banner);
     const reopen=document.createElement('button');reopen.id='pwa-update-reopen';reopen.type='button';reopen.hidden=true;reopen.textContent='↻ Actualización pendiente';document.body.appendChild(reopen);
-    const line=document.createElement('span');line.id='pwa-update-tools';
-    const checkButton=document.createElement('button');checkButton.id='pwa-update-check';checkButton.type='button';checkButton.textContent='Buscar actualización';line.appendChild(checkButton);
-    const feedback=document.createElement('small');feedback.id='pwa-update-feedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');line.appendChild(feedback);
-    const footer=document.querySelector('footer');if(footer)footer.appendChild(line);else document.body.appendChild(line);
-    if(!footer){line.style.cssText='display:block;text-align:center;padding:8px;font:13px system-ui'}
+    let checkButton=document.getElementById('pwa-update-check');
+    let feedback=document.getElementById('pwa-update-feedback');
+    // Prefer the fixed-footer controls when supplied, retaining the old fallback.
+    if(!checkButton||!feedback){
+      const line=document.createElement('span');line.id='pwa-update-tools';
+      checkButton=document.createElement('button');checkButton.id='pwa-update-check';checkButton.type='button';checkButton.textContent='Buscar actualización';line.appendChild(checkButton);
+      feedback=document.createElement('small');feedback.id='pwa-update-feedback';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');line.appendChild(feedback);
+      const footer=document.querySelector('footer');if(footer)footer.appendChild(line);else document.body.appendChild(line);
+      if(!footer)line.style.cssText='display:block;text-align:center;padding:8px;font:13px system-ui';
+    }
     let reg=null,lastCheck=0,postponed=null,applying=false;
     function refresh(){
       const ready=Boolean(reg?.waiting&&navigator.serviceWorker.controller);
@@ -78,7 +83,7 @@
     checkButton.addEventListener('click',()=>check(true));
     navigator.serviceWorker.addEventListener('controllerchange',()=>{if(applying)location.reload();else refresh();});
     navigator.serviceWorker.register(swPath,{updateViaCache:'none'}).then(r=>{
-      reg=r;reg.addEventListener('updatefound',()=>observe(reg.installing));observe(reg.installing);refresh();check();
+      reg=r;checkButton.disabled=false;checkButton.removeAttribute("title");reg.addEventListener('updatefound',()=>observe(reg.installing));observe(reg.installing);refresh();check();
     }).catch(()=>{feedback.textContent='No se pudo preparar el sistema de actualizaciones.';});
     window.addEventListener('online',()=>{refresh();check();});
     window.addEventListener('offline',refresh);
