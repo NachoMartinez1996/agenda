@@ -1,6 +1,6 @@
 # Activar la nube en Agenda
 
-Agenda sigue funcionando sin iniciar sesión. Al entrar con Google, sincroniza los eventos de esa cuenta con Firebase Cloud Firestore.
+Agenda sigue funcionando sin iniciar sesión. Al entrar con Google, sincroniza los eventos y el dinero de esa cuenta con Firebase Cloud Firestore.
 
 ## 1. Registrar la app web
 
@@ -23,11 +23,11 @@ La clave `apiKey` de una app web Firebase identifica el proyecto; no es una cont
 
 En Firestore Database → Reglas, pegá el contenido completo de `firestore.rules` y pulsá Publicar.
 
-Las reglas permiten leer y escribir documentos únicamente dentro de `users/{uid}/events` cuando la persona inició sesión y el UID de la ruta coincide con su propio UID. El resto de las rutas queda denegado.
+Las reglas permiten leer y escribir dentro de `users/{uid}/events` y `users/{uid}/money` exclusivamente cuando el UID autenticado coincide con la ruta. Dinero utiliza revisiones por registro y marcas de borrado; no se permite la eliminación física. El resto de las rutas queda denegado. **Para activar Dinero en la versión 21 es imprescindible publicar las nuevas reglas en Firebase Console.**
 
 ## 4. Publicar y probar
 
-1. Publicá todos los archivos de la versión 18 en GitHub Pages.
+1. Publicá todos los archivos de la versión 21 en GitHub Pages.
 2. Abrí Agenda con conexión y actualizá la PWA.
 3. Abrí Opciones → Iniciar sesión con Google.
 4. Elegí tu cuenta.
@@ -46,3 +46,9 @@ Las reglas permiten leer y escribir documentos únicamente dentro de `users/{uid
 ## Importante
 
 No compartas contraseñas, códigos de verificación ni credenciales privadas. Si las reglas no se publicaron o el dominio no está autorizado, el inicio de sesión o la sincronización mostrarán un error, pero los eventos locales seguirán guardados.
+
+## Dinero (versión 21)
+- Abrí Dinero con la cuenta Google conectada. Si ya habías registrado dinero sin nube, pulsá **Vincular mis datos locales** cuando el perfil remoto esté vacío, y confirmá. La copia local previa queda intacta. Si la cuenta ya tiene registros, no se combinan dos contabilidades sin tu intervención.
+- Las altas, ediciones, pagos de pendientes y eliminaciones se sincronizan por ID en una colección propia. Se mantiene una cola de cambios local y se confirma únicamente una revisión observada desde el servidor. Si dos dispositivos cambian el mismo registro, revisá el conflicto y elegí qué versión conservar.
+- Al cerrar sesión se muestra el perfil local, no los datos de la cuenta. Al reabrir se recupera el perfil de cuenta local, incluso si no hay conexión; estos datos no están cifrados en el dispositivo. La copia JSON exporta solo el perfil visible.
+- Probá con dos dispositivos y la misma cuenta, una cuenta diferente, pérdida de red, pago de pendiente y borrado. No uses datos reales hasta confirmar las reglas y el estado «Sincronizado con Firebase».
