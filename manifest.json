@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Agenda — Organizador personal",
   "short_name": "Agenda",
-  "description": "Organizador personal con calendario, recordatorios y control de ingresos, gastos y saldos en efectivo y digital, disponible sin conexión.",
+  "description": "Organizador personal con calendario, eventos y recordatorios recurrentes, control de ingresos y gastos, saldos en efectivo y digital, y egresos pendientes. Funciona sin conexión y permite sincronización opcional con Firebase.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",
@@ -10,10 +10,28 @@
   "orientation": "portrait",
   "background_color": "#f7f7f4",
   "theme_color": "#f7f7f4",
-  "categories": ["productivity", "lifestyle"],
+  "categories": [
+    "productivity",
+    "lifestyle"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
