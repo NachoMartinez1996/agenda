@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Agenda — Mi calendario",
+  "name": "Agenda — Organizador personal",
   "short_name": "Agenda",
-  "description": "Una agenda personal, simple y disponible sin conexión.",
+  "description": "Organizador personal con calendario, recordatorios y control de ingresos, gastos y saldos en efectivo y digital, disponible sin conexión.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",
