@@ -190,3 +190,44 @@ h1 { margin-bottom: 0; font-size: clamp(27px, 7vw, 34px); line-height: 1.05; let
 #cloudSignIn,#cloudSignOut{width:100%;min-height:42px;border-radius:9px;padding:9px 12px;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
 #cloudSignIn{border:0;background:var(--accent, #36533f);color:white}
 #cloudSignOut{border:1px solid var(--border, #deded8);background:transparent;color:inherit}
+
+/* Organizador: sección de dinero separada del calendario. */
+.organizer-nav {display:grid;grid-template-columns:1fr 1fr;gap:5px;border:1px solid var(--line);background:var(--surface);padding:5px;border-radius:14px;margin-bottom:22px}
+.organizer-nav button,.money-small,.money-primary {font:inherit;font-size:14px;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.organizer-nav button[aria-pressed="true"],.money-primary {background:#36533f;color:white;border-color:#36533f}
+:root[data-pwa-theme="dark"] .organizer-nav button[aria-pressed="true"],:root[data-pwa-theme="dark"] .money-primary{background:#a5d1b0;color:#15251b;border-color:#a5d1b0}
+.money-panel{display:grid;gap:14px;min-width:0}
+.money-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.money-heading h1{font-size:30px;margin:0}
+.money-card{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0;box-shadow:var(--shadow)}
+.money-card h2,.money-dialog h2{font-size:18px;margin:0 0 14px}
+.money-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.money-balances .money-grid>div,.money-summary>div{background:var(--green-pale);border-radius:12px;padding:12px;min-width:0}
+.money-balances span,.money-summary span{display:block;color:var(--ink);font-size:13px;margin-bottom:6px}
+.money-balances strong,.money-summary strong{display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;font-size:clamp(15px,4vw,22px)}
+.money-total{border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:13px}
+.money-total strong{font-size:clamp(23px,6vw,32px)}
+.money-balances .money-small{margin-top:12px}
+.money-sub{font-size:13px;line-height:1.45;color:var(--ink);opacity:.82;margin:8px 0;overflow-wrap:anywhere}
+.money-panel label,.money-dialog label{display:block;font-size:13px;font-weight:600;margin:0 0 10px;min-width:0}
+.money-panel .text-input,.money-dialog .text-input{font-size:16px;min-height:44px;margin-top:5px;min-width:0;max-width:100%}
+.money-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.money-actions button{flex:1}
+.money-period{display:flex;align-items:end;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.money-period label{flex:1 1 135px;margin:0}
+.money-summary{margin-bottom:12px}
+.money-entry{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px;align-items:start}
+.money-entry strong,.money-entry small{display:block;overflow-wrap:anywhere}
+.money-entry small{color:var(--ink);opacity:.80;font-size:12px;line-height:1.4;margin-top:5px}
+.money-amount{text-align:right;max-width:148px;font-variant-numeric:tabular-nums}
+.money-entry-actions{grid-column:1/-1;display:flex;gap:8px}
+.money-entry-actions button{min-height:44px}
+.money-category{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.money-danger{color:#a52727!important}.money-positive{color:#21683a!important}
+:root[data-pwa-theme="dark"] .money-danger{color:#ffa5a0!important}:root[data-pwa-theme="dark"] .money-positive{color:#a4e3ad!important}
+.money-status:empty{display:none}.money-status{margin:0}
+.money-card summary{cursor:pointer;font-weight:650;padding:8px 0;min-height:36px}
+.money-dialog{color:var(--ink);background:var(--surface)}
+.money-primary:disabled,.money-small:disabled{opacity:.6;cursor:not-allowed}
+.organizer-nav button:focus-visible,.money-small:focus-visible,.money-primary:focus-visible{outline:2px solid var(--green-dark);outline-offset:2px}
+@media(max-width:360px){.money-card{padding:12px}.money-entry{grid-template-columns:1fr}.money-amount{text-align:left;max-width:none}.money-entry-actions{grid-column:1}}
