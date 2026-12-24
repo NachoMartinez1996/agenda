@@ -11,3 +11,11 @@
 - Guardado local automático de campos, fecha, horario, recurrencia, notas y color; al abrir Agregar evento se recupera el borrador. Cerrar conserva; descartar requiere confirmación; guardar elimina el borrador.
 - No se crean eventos automáticamente. Edición de eventos existentes y duplicación quedan fuera de esta primera implementación para evitar sobrescrituras.
 - Prueba de recarga, cancelación, descarte y guardado añadida; confirmar CI.
+
+## Versión 19 — Organizador: Dinero
+- [x] Pestañas Calendario / Dinero; registro separado de efectivo y digital, saldos iniciales, movimientos editables y transferencias propias.
+- [x] Importes en centavos enteros, historial y resumen por período, categorías, búsqueda, borrador local y respaldo validado e independiente.
+- [x] Sincronización del calendario y datos existentes intactos; Dinero no se envía a Firebase. No se modifican reglas ni autenticación.
+- [x] Meta, manifiesto, versión visible, novedades acumuladas, caché y control de preparación offline actualizados en conjunto; control estático aprobado.
+- [x] Pruebas Node de aritmética, validación, transferencias, edición, eliminación, filtros y respaldo aprobadas.
+- [ ] Ejecutar tests/money_browser.py: Chromium del entorno de edición no pudo arrancar (binario ausente); queda pendiente verificar interfaz real, actualización pospuesta y modo offline en un dispositivo, además de restauración.

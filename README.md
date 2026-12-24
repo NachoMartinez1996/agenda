@@ -1,6 +1,6 @@
-# Agenda 3 — PWA
+# Agenda — Organizador personal (versión 19)
 
-Una agenda personal, sencilla y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
+Un organizador personal de calendario y dinero, sencillo y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
 
 ## Funciones
 
@@ -18,6 +18,14 @@ Una agenda personal, sencilla y offline-first. Funciona localmente y, opcionalme
 - Copia de seguridad mediante exportación e importación JSON.
 - Instalación como PWA y caché de la interfaz para usarla sin conexión.
 - Inicio de sesión opcional con Google y sincronización privada entre dispositivos mediante Firebase Cloud Firestore.
+
+## Dinero
+- Ingresá los saldos iniciales en efectivo y digital (ARS); se suman los ingresos y se restan los egresos automáticamente. Los valores negativos se muestran para señalar diferencias, sin ocultar movimientos.
+- Guardá concepto, importe, medio y fecha; la categoría es opcional. Las transferencias propias restan de un medio y suman al otro sin variar el total ni los ingresos/egresos del período.
+- Editá o eliminá movimientos (el saldo vuelve a calcularse); consultá el historial por mes, medio, tipo o texto. El resumen y las categorías corresponden al período completo, no al resultado filtrado.
+- Los importes se guardan en centavos enteros. Cargá el saldo que tenías **antes de registrar** los movimientos; editarlo después modifica el punto de partida, no borra el historial.
+- Por privacidad, Dinero utiliza almacenamiento local independiente y no se sube a Firebase. Exportá/restaurá una copia JSON desde la propia sección. No incluye eventos ni credenciales. Borrar los datos del navegador puede borrar los movimientos.
+- Prueba lógica: `node --test tests/money.test.cjs`. Prueba de interfaz (servidor local + Playwright con Chromium): `python tests/money_browser.py`.
 
 ## Actualizar desde Agenda 1 o 2
 
