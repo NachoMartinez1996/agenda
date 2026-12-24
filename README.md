@@ -1,4 +1,4 @@
-# Agenda — Organizador personal (versión 21)
+# Agenda — Organizador personal (versión 22)
 
 Un organizador personal de calendario y dinero, sencillo y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
 
@@ -51,6 +51,10 @@ Sin iniciar sesión, los eventos se guardan en `localStorage` del navegador de e
 ## Sobre los avisos
 
 La aplicación puede solicitar permiso para mostrar notificaciones y comprobar los avisos mientras está abierta. Los navegadores móviles no garantizan que una PWA ejecute código a una hora exacta cuando está cerrada o suspendida; por eso, los avisos no deben considerarse alarmas garantizadas. Los eventos y el calendario sí quedan guardados y disponibles offline.
+
+## Controles comunes PWA
+
+El pie fijo reúne la versión, compartir, buscar actualización y Preferencias. Apariencia, instalación, contacto y preparación sin conexión están en Preferencias; las opciones del calendario, respaldo y cuenta se conservan en su menú original.
 
 ## Archivos principales
 
