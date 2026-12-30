@@ -1,9 +1,17 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "agenda-simple-events-v1";
-  const REMINDER_KEY = "agenda-simple-reminders-v1";
-  const CLOUD_TOMBSTONE_KEY = "agenda-cloud-deleted-events-v1";
+  const LEGACY_EVENTS = "agenda-simple-events-v1";
+  const LEGACY_TOMBSTONES = "agenda-cloud-deleted-events-v1";
+  const LEGACY_DRAFT = "agenda-simple-new-event-draft-v1";
+  const LEGACY_REMINDERS = "agenda-simple-reminders-v1";
+  const core = window.AgendaCalendarCore;
+  const PROFILE_PREFIX = "agenda-calendar-v2:";
+  const LAST_ACCOUNT = "agenda-calendar-last-confirmed-v2";
+  const profile = uid => uid ? "uid:" + encodeURIComponent(uid) : "guest";
+  const stateKey = uid => PROFILE_PREFIX + profile(uid);
+  const draftKey = () => PROFILE_PREFIX + profile(cloudUser?.uid) + ":draft";
+  const reminderKey = () => PROFILE_PREFIX + profile(cloudUser?.uid) + ":reminders";
   const COLORS = ["blue", "green", "orange", "purple", "pink"];
   const $ = (id) => document.getElementById(id);
 
@@ -32,7 +40,8 @@
   let toastTimeout = null;
   let swRegistration = null;
   let cloudUser = null;
-  let cloudTombstones = loadCloudTombstones();
+  let profileEpoch = 0, envelope = core.fresh(), raw = null, readable = true, serverReady = false, editingSnapshot = null;
+  let cloudMessage = "Modo local · tus eventos quedan en este dispositivo", cloudKind = "info";
 
   function toDateKey(date) {
     const y = date.getFullYear();
@@ -127,77 +136,157 @@
     $("upcomingView").setAttribute("aria-pressed", String(mode === "upcoming"));
   }
 
-  function loadEvents() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      return Array.isArray(parsed) ? parsed.filter(isValidEvent) : [];
-    } catch (error) {
-      console.warn("No se pudieron leer los eventos guardados.", error);
-      return [];
+  function isValidEvent(item) {
+    return item && core.idOK(item.id) && typeof item.title === "string" && item.title.trim().length > 0 && validDate(item.startDate) && validDate(item.endDate) && item.endDate >= item.startDate && validRule(item.repeat) && (!item.repeat?.until || item.repeat.until >= item.startDate) && (item.excludedDates == null || (Array.isArray(item.excludedDates) && item.excludedDates.every(validDate)));
+  }
+  function activeKey(){return stateKey(cloudUser?.uid);}
+  function readProfile(){
+    try{
+      raw=localStorage.getItem(activeKey());envelope=raw===null?core.fresh():core.validate(JSON.parse(raw),isValidEvent);
+      events=core.events(envelope);readable=true;
+    }catch(error){
+      readable=false;events=[];envelope=core.fresh();console.error("No se pudo leer el perfil; no se sobrescribirá.",error);
     }
   }
-
-  function isValidEvent(item) {
-    return item && typeof item.id === "string" && item.id.length > 0 && typeof item.title === "string" && item.title.trim().length > 0 && validDate(item.startDate) && validDate(item.endDate) && item.endDate >= item.startDate && validRule(item.repeat) && (!item.repeat?.until || item.repeat.until >= item.startDate) && (item.excludedDates == null || (Array.isArray(item.excludedDates) && item.excludedDates.every(validDate)));
+  function persist(next){
+    try{
+      if(!readable)throw Error("Los datos guardados no están disponibles.");
+      if(localStorage.getItem(activeKey())!==raw){readProfile();render();throw Error("Otra pestaña cambió la agenda. Revisá los cambios y volvé a intentar.");}
+      core.validate(next,isValidEvent);
+      if(core.equal(envelope,next))return true;
+      const serialized=JSON.stringify(next);
+      localStorage.setItem(activeKey(),serialized);
+      if(localStorage.getItem(activeKey())!==serialized)throw Error("No se pudo verificar la escritura.");
+      raw=serialized;envelope=next;events=core.events(envelope);render();return true;
+    }catch(error){
+      console.error(error);showToast("No se guardó el cambio. "+error.message);return false;
+    }
   }
-
-  function loadCloudTombstones() {
-    try { const value=JSON.parse(localStorage.getItem(CLOUD_TOMBSTONE_KEY)||"{}"); return value&&typeof value==="object"&&!Array.isArray(value)?value:{}; }
-    catch (_) { return {}; }
+  function legacyRaw(){
+    try{return Object.fromEntries([LEGACY_EVENTS,LEGACY_TOMBSTONES,LEGACY_DRAFT,LEGACY_REMINDERS].map(k=>[k,localStorage.getItem(k)]));}
+    catch{return null;}
   }
-  function saveCloudTombstones() {
-    try { localStorage.setItem(CLOUD_TOMBSTONE_KEY,JSON.stringify(cloudTombstones)); return true; }
-    catch (error) { console.warn("No se pudo guardar el registro local de eliminaciones.",error); return false; }
+  function hasLegacy(){const old=legacyRaw();return old&&Object.values(old).some(v=>v!==null);}
+  function guestData(){
+    try{const v=localStorage.getItem(stateKey(null));return v===null?[]:core.events(core.validate(JSON.parse(v),isValidEvent));}
+    catch{return null;}
+  }
+  function lastAccount(){try{const v=JSON.parse(localStorage.getItem(LAST_ACCOUNT)||"null");return v&&typeof v.uid==="string"&&v.uid?v:null;}catch{return null;}}
+  function updateAccountUI(){
+    const count=Object.keys(envelope.pending).length, conflicts=core.conflicts(envelope);
+    const status=$("cloudStatus"),localStatus=$("calendarProfileStatus");
+    const legacy=hasLegacy(),guest=cloudUser?guestData():null;
+    status.textContent=!readable?"No se pudieron leer los datos de este perfil. No se sobrescribirán.":cloudMessage;
+    status.dataset.state=!readable?"error":cloudKind;
+    localStatus.textContent=!readable?"Datos locales no disponibles · exportá el rescate antes de continuar.":cloudUser?(serverReady?(conflicts.length?conflicts.length+" conflictos por revisar":count?count+" cambios pendientes de confirmación":"Cuenta Google · copia local propia"):"Cuenta Google · esperando servidor; cambios guardados localmente"):"Modo local · independiente de las cuentas Google";
+    $("calendarRecoveryNotice").hidden=!legacy&&readable&&!conflicts.length;
+    $("calendarRecoveryNotice").textContent=!readable?"No se pudieron leer los datos locales. Abrí el menú para descargar el rescate.":conflicts.length?"Hay cambios distintos de otros dispositivos. Abrí el menú para revisar los conflictos.":"Se conservaron datos de la versión anterior sin atribuirlos a una cuenta. Podés recuperarlos desde el menú.";
+    $("cloudSyncNow").hidden=!cloudUser||cloudUser.offline===true;
+    $("calendarOfflineProfile").hidden=!!cloudUser||navigator.onLine||!lastAccount();
+    $("cloudConflict").hidden=!cloudUser||!conflicts.length;
+    $("cloudConflict").textContent="Revisar conflicto ("+conflicts.length+")";
+    $("calendarLegacy").hidden=!legacy||!readable||Boolean(cloudUser&&!serverReady);
+    $("calendarGuest").hidden=!cloudUser||!serverReady||!readable||!guest?.length;
+    $("calendarRescue").hidden=!legacy&&readable;
+    elements.addEventButton.disabled=!readable;
+    elements.importButton.disabled=!readable;
+    elements.exportButton.disabled=!readable;
   }
   function scheduleCloudSync() {
-    if(cloudUser&&window.AgendaCloud?.reconcile) void window.AgendaCloud.reconcile();
-  }
-  function applyCloudState(state) {
-    const incoming=Array.isArray(state.events)?state.events.filter(isValidEvent):[];
-    try {
-      localStorage.setItem(STORAGE_KEY,JSON.stringify(incoming));
-      localStorage.setItem(CLOUD_TOMBSTONE_KEY,JSON.stringify(state.tombstones||{}));
-      events=incoming; cloudTombstones=state.tombstones||{}; render();
-    } catch(error) {
-      console.error("No se pudo guardar la agenda sincronizada localmente.",error);
-      showToast("La nube respondió, pero no se pudo guardar la copia local. Revisá el espacio disponible.");
-    }
+    if(cloudUser&&!cloudUser.offline&&window.AgendaCloud?.reconcile)void window.AgendaCloud.reconcile();
   }
   function updateCloudStatus(message,kind="info") {
-    const node=$("cloudStatus"); if(!node)return;
-    node.textContent=message; node.dataset.state=kind;
+    cloudMessage=message;cloudKind=kind;if(kind==="offline"||kind==="error"&&!message.includes("conflictos"))serverReady=false;else if(kind==="ok")serverReady=true;
+    updateAccountUI();
   }
-  function handleCloudAuth(user) {
-    cloudUser=user;
+  function handleCloudAuth(user,offline=false) {
+    if(!offline){
+      try{if(user)localStorage.setItem(LAST_ACCOUNT,JSON.stringify({uid:user.uid,email:user.email||""}));else localStorage.removeItem(LAST_ACCOUNT);}catch{}
+    }
+    if((user?.uid||null)===(cloudUser?.uid||null)){cloudUser=user;updateAccountUI();return;}
+    profileEpoch++;
+    // Preserve unfinished new-event draft in its original scope before hiding the UI.
+    if(elements.eventDialog.open){storeEventDraft();closeEventDialog();}
+    if($("pwa-dialog-cancel")?.closest("dialog")?.open)$("pwa-dialog-cancel").click();
+    $("scopeDialog").close();scopeAction=null;editingId=null;editingSnapshot=null;editingOccurrence=null;newEventDraftActive=false;
+    elements.eventForm.reset();$("searchEvents").value="";selectView("day");closeMenu();
+    cloudUser=user;serverReady=false;
     $("cloudSignIn").hidden=Boolean(user); $("cloudSignOut").hidden=!user;
-    $("cloudAccountEmail").hidden=!user; $("cloudAccountEmail").textContent=user?.email||"";
-    updateCloudStatus(user?"Cuenta conectada · preparando sincronización":"Sin sesión · los eventos quedan guardados en este dispositivo");
-    if(user&&window.AgendaCloud) {
-      window.AgendaCloud.setCallbacks({
-        getLocal:()=>({events,tombstones:cloudTombstones}),
-        apply:applyCloudState,
-        status:updateCloudStatus
-      });
-    }
+    $("cloudAccountEmail").hidden=!user;$("cloudAccountEmail").textContent=user?.email||"";
+    cloudMessage=user?(offline?"Copia local de la última cuenta · sin sesión confirmada":"Cuenta conectada · preparando sincronización"):"Sin sesión · agenda local independiente";cloudKind="info";
+    readProfile();render();
   }
-  function saveEvents(next = events) {
-    try {
-      const nextIds=new Set(next.map(item=>item.id));
-      for(const old of events) if(!nextIds.has(old.id)) cloudTombstones[old.id]=Date.now();
-      for(const item of next) {
-        const stamp=Date.parse(item.updatedAt||item.createdAt||"")||Date.now();
-        if(cloudTombstones[item.id]&&stamp>Number(cloudTombstones[item.id])) delete cloudTombstones[item.id];
+  function configureCloud(){
+    if(!window.AgendaCloud)return;
+    if(window.AgendaCloud.isAuthReady?.())handleCloudAuth(window.AgendaCloud.getUser());
+    window.AgendaCloud.setCallbacks({
+      getLocal:uid=>uid===cloudUser?.uid&&readable?envelope:null,
+      receive(uid,docs){
+        if(uid!==cloudUser?.uid||!readable)return false;
+        const records=core.remoteRecords(docs,isValidEvent),next=core.accept(envelope,records,isValidEvent);
+        if(!persist(next))return false;
+        serverReady=true;updateAccountUI();return true;
+      },
+      acknowledge(uid,k,op){
+        if(uid!==cloudUser?.uid||!readable)return false;
+        return persist(core.acknowledge(envelope,k,op,isValidEvent));
+      },
+      status:updateCloudStatus
+    });
+  }
+  function saveEvents(next=events){
+    try{
+      const changed=core.edit(envelope,next,isValidEvent);
+      if(!persist(cloudUser?changed:core.localOnly(changed)))return false;
+      if(cloudUser)cloudMessage="Cambios guardados localmente · pendientes de confirmación";
+      updateAccountUI();scheduleCloudSync();return true;
+    }catch(error){showToast("No se pudo guardar el evento. "+error.message);return false;}
+  }
+  function downloadJSON(payload,name){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
+    const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function rescue(){
+    let activeRaw=null;try{activeRaw=localStorage.getItem(activeKey());}catch{}
+    downloadJSON({format:"agenda-calendar-rescue-v1",exportedAt:new Date().toISOString(),profile:profile(cloudUser?.uid),activeRaw,legacy:legacyRaw()},"agenda-rescate-"+toDateKey(new Date())+".json");
+    showToast("Archivo de rescate preparado. Guardalo en un lugar privado.");
+  }
+  async function copyLocal(source){
+    const epoch=profileEpoch,legacy=source==="legacy",prior=legacy?legacyRaw():null;
+    if(!readable||cloudUser&&!serverReady)return;
+    try{
+      const incoming=legacy?JSON.parse(prior?.[LEGACY_EVENTS]||"[]"):guestData();
+      if(!Array.isArray(incoming)||!incoming.every(isValidEvent)||new Set(incoming.map(e=>e.id)).size!==incoming.length)throw Error("Los datos anteriores no son válidos; descargá el rescate.");
+      const oldDraft=legacy&&prior?.[LEGACY_DRAFT]?JSON.parse(prior[LEGACY_DRAFT]):null;
+      if(!await window.PWADialogs.confirm("¿Copiar "+incoming.length+" eventos "+(legacy?"de la versión anterior":"del modo local")+" a "+(cloudUser?"esta cuenta de Google":"la agenda local")+"? No se eliminará ni reemplazará ningún evento existente. Las eliminaciones históricas sin propietario no se copian."))return;
+      if(epoch!==profileEpoch||cloudUser&&!serverReady)return;
+      const next=[...events],existing=new Map(next.map(e=>[e.id,e]));
+      let added=0;
+      for(const e of incoming){
+        const match=existing.get(e.id);
+        if(match&&core.equal(match,e))continue;
+        // Existing server tombstones are also protected: a recovery is a fresh copy, never a resurrection.
+        const k=core.key(e.id),collision=match||envelope.records[k]||envelope.pending[k];
+        const copied=collision?{...e,id:makeId(),updatedAt:new Date().toISOString()}:e;
+        if(next.some(x=>core.equal({...x,id:e.id,updatedAt:e.updatedAt},e)))continue;
+        next.push(copied);existing.set(copied.id,copied);added++;
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      saveCloudTombstones();
-      events = next;
-      scheduleCloudSync();
-      return true;
-    } catch (error) {
-      console.error("No se pudieron guardar los eventos.", error);
-      showToast("No se pudieron guardar los cambios. Revisá el espacio disponible.");
-      return false;
-    }
+      if(!saveEvents(next))return;
+      if(oldDraft&&!loadEventDraft()&&!localStorage.getItem(draftKey())){
+        try{localStorage.setItem(draftKey(),JSON.stringify(oldDraft));}catch{}
+      }
+      closeMenu();showToast(added+" eventos copiados. Los originales se conservaron.");
+    }catch(error){showToast(error.message);}
+  }
+  async function reviewConflict(){
+    const epoch=profileEpoch,k=core.conflicts(envelope)[0];if(!k)return;
+    const p=envelope.pending[k],r=envelope.records[k]||null;
+    const describe=v=>!v?"Sin registro":v.kind==="deleted"?"Eliminado":v.event.title+" · "+v.event.startDate;
+    const local=await window.PWADialogs.confirm("Versión local: "+describe(p.value)+"\nVersión del servidor: "+describe(r)+"\n¿Conservar el cambio local en la nube? Cancelar permite conservar el servidor.",{title:"Conflicto de calendario",accept:"Conservar local"});
+    if(epoch!==profileEpoch||!core.equal(envelope.pending[k],p)||!core.equal(envelope.records[k]||null,r))return;
+    if(!local&&!await window.PWADialogs.confirm("¿Conservar la versión del servidor? El cambio local quedará descartado. Podés cancelar y exportar una copia antes de decidir.",{accept:"Conservar servidor"}))return;
+    if(epoch!==profileEpoch||!core.equal(envelope.pending[k],p)||!core.equal(envelope.records[k]||null,r))return;
+    if(persist(core.resolve(envelope,k,local?"local":"remote",isValidEvent)))scheduleCloudSync();
   }
 
   function showToast(message) {
@@ -281,9 +370,9 @@
 
   function clearSentReminder(id) {
     try {
-      const sent = JSON.parse(localStorage.getItem(REMINDER_KEY) || "{}");
+      const sent = JSON.parse(localStorage.getItem(reminderKey()) || "{}");
       for (const key of Object.keys(sent)) if (key === id || key.startsWith(id + "|")) delete sent[key];
-      localStorage.setItem(REMINDER_KEY, JSON.stringify(sent));
+      localStorage.setItem(reminderKey(), JSON.stringify(sent));
     } catch (_) { /* La agenda sigue funcionando aunque no se pueda actualizar el registro de avisos. */ }
   }
 
@@ -366,6 +455,7 @@
   function render() {
     renderCalendar();
     renderAgenda();
+    updateAccountUI();
   }
 
   function setColor(color) {
@@ -389,12 +479,11 @@
     elements.formError.textContent = "";
   }
 
-  const DRAFT_KEY = "agenda-simple-new-event-draft-v1";
   const DRAFT_FIELDS = ["eventTitle","startDate","endDate","startTime","endTime","eventNotes","reminder","repeatKind","repeatInterval","repeatUnit","monthMode","repeatEndKind","repeatUntil"];
   let newEventDraftActive = false;
   function loadEventDraft() {
     try {
-      const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");
+      const d=JSON.parse(localStorage.getItem(draftKey())||"null");
       return d?.version===1&&d.fields&&typeof d.fields==="object"&&Array.isArray(d.weekdays)&&COLORS.includes(d.color)?d:null;
     } catch (_) { return null; }
   }
@@ -405,11 +494,11 @@
   function storeEventDraft() {
     if(!newEventDraftActive||!elements.eventDialog.open)return;
     const draft={version:1,fields:Object.fromEntries(DRAFT_FIELDS.map(id=>[id,$(id).value])),allDay:elements.allDay.checked,weekdays:weekdayInputs().filter(x=>x.checked).map(x=>Number(x.value)),color:selectedColor};
-    try {localStorage.setItem(DRAFT_KEY,JSON.stringify(draft));eventDraftStatus("Borrador guardado en este dispositivo. Todavía no es un evento.",true);}
+    try {localStorage.setItem(draftKey(),JSON.stringify(draft));eventDraftStatus("Borrador guardado en este dispositivo. Todavía no es un evento.",true);}
     catch (_) {eventDraftStatus("No se pudo guardar el borrador. Conservá el formulario abierto.",Boolean(loadEventDraft()));}
   }
   function clearEventDraft() {
-    try {localStorage.removeItem(DRAFT_KEY);return true;}catch(_){return false;}
+    try {localStorage.removeItem(draftKey());return true;}catch(_){return false;}
   }
   function restoreEventDraft() {
     const d=loadEventDraft();
@@ -422,11 +511,13 @@
     return true;
   }
   function openEventDialog(event = null, occurrence = null) {
+    if(!readable)return;
     newEventDraftActive = !event;
     $("eventDraftPanel").hidden=!newEventDraftActive;
     elements.cancelButton.textContent=newEventDraftActive?"Cerrar":"Cancelar";
     editingOccurrence = occurrence;
     editingId = event ? event.id : null;
+    editingSnapshot = event ? events.find(x=>x.id===event.id) : null;
     elements.eventForm.reset();
     clearFormError();
     elements.dialogTitle.textContent = event ? "Editar evento" : "Agregar evento";
@@ -507,6 +598,7 @@
 
   function handleFormSubmit(event) {
     event.preventDefault();
+    if(!elements.eventDialog.open||!readable)return;
     clearFormError();
     const title = elements.eventTitle.value.trim();
     const startDate = elements.startDate.value;
@@ -524,6 +616,7 @@
     let repeat;
     try { repeat = readRepeat(startDate); } catch (err) { return showFormError(err.message); }
     const existing = events.find((item) => item.id === editingId);
+    if (editingId && !core.equal(existing,editingSnapshot)) return showFormError("El evento cambió en otro dispositivo. Cerrá y revisá la versión actual.");
     if (editingId && !existing) return showFormError("Este evento ya no existe. Cerrá el formulario y volvé a intentarlo.");
     const newEvent = {
       id: editingOccurrence ? makeId() : editingId || makeId(), title, startDate, endDate, allDay, repeat,
@@ -558,10 +651,11 @@
 
   function deleteCurrentEvent() { deleteEvent(editingId, editingOccurrence); }
   async function deleteEvent(id, occurrence = null) {
-    const event = events.find((item) => item.id === id);
+    const epoch=profileEpoch,event = events.find((item) => item.id === id);
     if (!event) return;
     const question = occurrence ? `¿Eliminar solo la repetición de «${event.title}» del ${dateLabel(occurrence)}?` : event.repeat ? `¿Eliminar TODA la serie de «${event.title}»? Las fechas editadas por separado se conservan.` : `¿Eliminar «${event.title}»?`;
     if (!await window.PWADialogs.confirm(question)) return;
+    if(epoch!==profileEpoch||!core.equal(event,events.find(x=>x.id===id)))return showToast("La agenda cambió. Revisá el evento antes de eliminarlo.");
     if (!saveEvents(occurrence ? events.map(item=>item.id===id ? excludeOccurrence(item,occurrence) : item) : events.filter(item => item.id !== id))) return;
     clearSentReminder(id);
     closeEventDialog();
@@ -591,11 +685,12 @@
     link.remove();
     URL.revokeObjectURL(url);
     closeMenu();
-    showToast("Copia de seguridad descargada.");
+    showToast("Copia de seguridad preparada para descargar.");
   }
 
   function importBackup(file) {
     if (!file) return;
+    const epoch=profileEpoch, expected=raw;
     const reader = new FileReader();
     reader.onload = async () => {
       try {
@@ -603,6 +698,8 @@
         const incoming = Array.isArray(parsed) ? parsed : parsed?.events;
         if (!Array.isArray(incoming) || !incoming.every(isValidEvent) || new Set(incoming.map(e=>e.id)).size !== incoming.length) throw new Error("Formato inválido");
         if (!await window.PWADialogs.confirm(`La copia contiene ${incoming.length} eventos. Al importarla, reemplazará la agenda actual (${events.length} eventos). ¿Continuar?`)) return;
+        if(epoch!==profileEpoch||expected!==raw)return showToast("Cambió la agenda; volvé a elegir el archivo.");
+        if(events.length)downloadJSON({format:"agenda-simple-backup-v3",exportedAt:new Date().toISOString(),events},"agenda-antes-de-restaurar-"+toDateKey(new Date())+".json");
         const next = incoming.map((item) => ({
           id: item.id || makeId(), title: item.title, startDate: item.startDate, endDate: item.endDate,
           repeat: item.repeat || null, excludedDates: [...new Set(item.excludedDates || [])],
@@ -611,7 +708,7 @@
           createdAt: item.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString()
         }));
         if (!saveEvents(next)) return;
-        try { localStorage.removeItem(REMINDER_KEY); } catch (_) { /* Sin estado previo de avisos. */ }
+        try { localStorage.removeItem(reminderKey()); } catch (_) { /* Sin estado previo de avisos. */ }
         render();
         showToast("Copia de seguridad importada.");
       } catch (error) {
@@ -669,7 +766,7 @@
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const now = Date.now();
     let sent = {};
-    try { sent = JSON.parse(localStorage.getItem(REMINDER_KEY) || "{}"); } catch (_) { sent = {}; }
+    try { sent = JSON.parse(localStorage.getItem(reminderKey()) || "{}"); } catch (_) { sent = {}; }
     const nowKey = toDateKey(new Date(now));
     const relevant = events.flatMap(event => occurrences(event, keyAt(dayIndex(nowKey)-1), keyAt(dayIndex(nowKey)+2)));
     for (const key of Object.keys(sent)) if (typeof sent[key] !== "number" || now - sent[key] > 7 * DAY_MS) delete sent[key];
@@ -688,7 +785,7 @@
         } catch (error) { console.warn("Aviso no disponible",error); }
       }
     });
-    try { localStorage.setItem(REMINDER_KEY, JSON.stringify(sent)); } catch (_) { /* El aviso ya fue mostrado. */ }
+    try { localStorage.setItem(reminderKey(), JSON.stringify(sent)); } catch (_) { /* El aviso ya fue mostrado. */ }
   }
 
   function registerServiceWorker() {
@@ -708,7 +805,11 @@
     ["repeatKind","repeatUnit","repeatInterval","monthMode","repeatEndKind"].forEach(id=>$(id).addEventListener("change",updateRepeatFields));
     $("searchEvents").addEventListener("input", renderAgenda);
     $("clearSearch").addEventListener("click", () => { $("searchEvents").value = ""; renderAgenda(); });
-    window.addEventListener("storage", e => { if (e.key === STORAGE_KEY) { events = loadEvents(); render(); } });
+    window.addEventListener("storage", e => {
+      if(e.key===activeKey()){
+        readProfile();render();scheduleCloudSync();
+      }else if(e.key===stateKey(null)||[LEGACY_EVENTS,LEGACY_DRAFT,LEGACY_TOMBSTONES].includes(e.key))updateAccountUI();
+    });
     elements.prevMonth.addEventListener("click", () => moveMonth(-1));
     elements.nextMonth.addEventListener("click", () => moveMonth(1));
     elements.todayButton.addEventListener("click", () => {
@@ -732,7 +833,8 @@
     elements.eventForm.addEventListener("input",storeEventDraft);
     elements.eventForm.addEventListener("change",storeEventDraft);
     $("discardEventDraft").addEventListener("click",async()=>{
-      if(!newEventDraftActive||!await window.PWADialogs.confirm("¿Descartar el borrador de este evento nuevo?"))return;
+      const epoch=profileEpoch;
+      if(!newEventDraftActive||!await window.PWADialogs.confirm("¿Descartar el borrador de este evento nuevo?")||epoch!==profileEpoch)return;
       if(!clearEventDraft()){eventDraftStatus("No se pudo descartar el borrador.",true);return;}
       newEventDraftActive=false;closeEventDialog();showToast("Borrador descartado.");
     });
@@ -760,12 +862,25 @@
     elements.importInput.addEventListener("change", () => importBackup(elements.importInput.files?.[0]));
     elements.notificationButton.addEventListener("click", enableNotifications);
     $("cloudSignIn").addEventListener("click",async()=>{try{if(!window.AgendaCloud)throw Error("El módulo de nube todavía está cargando.");updateCloudStatus("Abriendo Google…");await window.AgendaCloud.signIn();}catch(error){console.error("Agenda: no se pudo iniciar sesión",error);updateCloudStatus(error.code==="auth/unauthorized-domain"?"Este dominio todavía no está autorizado en Firebase Authentication.":error.code==="auth/operation-not-allowed"?"Activá Google en Firebase Authentication → Método de acceso.":"No se pudo iniciar sesión. Probá nuevamente y revisá la configuración de Firebase.","error");}});
-    $("cloudSignOut").addEventListener("click",async()=>{try{await window.AgendaCloud.signOut();updateCloudStatus("Sesión cerrada. Tus eventos locales se conservaron.");}catch(error){console.error(error);updateCloudStatus("No se pudo cerrar la sesión.","error");}});
+    $("cloudSignOut").addEventListener("click",async()=>{try{if(cloudUser?.offline){handleCloudAuth(null);return;}await window.AgendaCloud.signOut();updateCloudStatus("Sesión cerrada. Tus eventos locales se conservaron.");}catch(error){console.error(error);updateCloudStatus("No se pudo cerrar la sesión.","error");}});
     window.addEventListener("agenda-cloud-auth",event=>handleCloudAuth(event.detail));
-    window.addEventListener("online",()=>scheduleCloudSync());
-    window.addEventListener("online", updateConnectionStatus);
-    window.addEventListener("offline", updateConnectionStatus);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); checkReminders(); } });
+    window.addEventListener("agenda-calendar-transport-ready",configureCloud);
+    $("cloudSyncNow").addEventListener("click",()=>window.AgendaCloud?.retry());
+    $("calendarOfflineProfile").addEventListener("click",async()=>{
+      const account=lastAccount(),epoch=profileEpoch;
+      if(!account||navigator.onLine||cloudUser)return;
+      if(!await window.PWADialogs.confirm("¿Abrir la copia local de la última cuenta usada en este dispositivo? No se enviarán cambios hasta autenticar esa misma cuenta."))return;
+      if(epoch!==profileEpoch||navigator.onLine||cloudUser||!core.equal(account,lastAccount()))return;
+      handleCloudAuth({...account,offline:true},true);
+    });
+    $("cloudConflict").addEventListener("click",reviewConflict);
+    $("calendarLegacy").addEventListener("click",()=>copyLocal("legacy"));
+    $("calendarGuest").addEventListener("click",()=>copyLocal("guest"));
+    $("calendarRescue").addEventListener("click",rescue);
+    window.addEventListener("online",()=>window.AgendaCloud?.retry());
+    window.addEventListener("online",()=>{updateConnectionStatus();updateAccountUI();if(cloudUser?.offline){handleCloudAuth(null,true);showToast("Conexión recuperada. Iniciá sesión para sincronizar tu cuenta.");}});
+    window.addEventListener("offline",()=>{updateConnectionStatus();updateAccountUI();});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { render(); checkReminders(); window.AgendaCloud?.retry(); } });
 
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
@@ -786,11 +901,11 @@
   }
 
   function init() {
-    events = loadEvents();
+    readProfile();
     attachEvents();
     render();
     updateConnectionStatus();
-    if(window.AgendaCloud?.getUser()) handleCloudAuth({email:window.AgendaCloud.getUser().email||""});
+    configureCloud();
     registerServiceWorker();
     if ("Notification" in window && Notification.permission === "granted") {
       elements.notificationButton.innerHTML = "<span>✓</span> Avisos activados";
