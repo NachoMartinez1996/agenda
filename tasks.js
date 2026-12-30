@@ -1,7 +1,8 @@
 /* Agenda · Objetivos y tareas · almacenamiento local independiente */
 (()=>{'use strict';
 const KEY='agenda:tasks:v1', PROFILE='agenda:tasks-active-account-v1', $=id=>document.getElementById(id), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-let account=null, serverReady=false, syncGeneration=0, unsubscribe=null, syncTimer=null;
+let account=null, serverReady=false, syncGeneration=0, unsubscribe=null, syncTimer=null, dirty=false;
+const dirtyKey=()=> 'agenda:tasks-dirty:'+encodeURIComponent(account||'guest');
 const storageKey=()=>account?KEY+':uid:'+encodeURIComponent(account):KEY;
 function validGoals(value){
  if(!Array.isArray(value)||value.length>5000)throw Error('La copia de objetivos no es válida.');
@@ -11,7 +12,7 @@ function validGoals(value){
 }
 function readGoals(){try{return validGoals(JSON.parse(localStorage.getItem(storageKey())||'[]'))}catch(e){console.error('Agenda: objetivos locales no disponibles',e);return []}}
 function setGoals(value){goals=validGoals(value);try{localStorage.setItem(storageKey(),JSON.stringify(goals));return true}catch(e){alert('No se pudieron guardar los objetivos en este dispositivo.');return false}}
-function scheduleSync(){if(!account||!serverReady||!window.AgendaTasksTransport)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{const a=account,g=syncGeneration,payload=JSON.parse(JSON.stringify(goals));window.AgendaTasksTransport.push(a,payload).catch(e=>{if(a===account&&g===syncGeneration)console.warn('Agenda: no se pudieron sincronizar objetivos',e)})},350)}
+function scheduleSync(){if(account){dirty=true;try{localStorage.setItem(dirtyKey(),'1')}catch{}}if(!account||!serverReady||!window.AgendaTasksTransport)return;clearTimeout(syncTimer);syncTimer=setTimeout(async()=>{const a=account,g=syncGeneration,payload=JSON.parse(JSON.stringify(goals));try{await window.AgendaTasksTransport.push(a,payload);if(a===account&&g===syncGeneration){dirty=false;localStorage.removeItem(dirtyKey())}}catch(e){if(a===account&&g===syncGeneration)console.warn('Agenda: no se pudieron sincronizar objetivos',e)}},350)}
 function stopSync(){syncGeneration++;serverReady=false;unsubscribe?.();unsubscribe=null;clearTimeout(syncTimer)}
 function connectAccount(user){
  stopSync();account=user?.uid||null;try{account?localStorage.setItem(PROFILE,account):localStorage.removeItem(PROFILE)}catch{}
@@ -20,7 +21,7 @@ function connectAccount(user){
  const a=account,g=syncGeneration;
  try{unsubscribe=window.AgendaTasksTransport.subscribe(a,(remote,meta)=>{
   if(a!==account||g!==syncGeneration)return;if(meta.cached){serverReady=false;return;}
-  try{if(remote===null){serverReady=true;scheduleSync();return;}goals=validGoals(remote);localStorage.setItem(storageKey(),JSON.stringify(goals));serverReady=true;render();}
+  try{if(remote===null){serverReady=true;if(dirty)scheduleSync();else scheduleSync();return;}serverReady=true;if(dirty){scheduleSync();return;}goals=validGoals(remote);localStorage.setItem(storageKey(),JSON.stringify(goals));render();}
   catch(e){serverReady=false;console.error('Agenda: copia remota inválida; datos locales conservados.',e)}
  },e=>{serverReady=false;console.warn('Agenda: sincronización de objetivos no disponible',e)})}catch(e){console.warn(e)}
 }
