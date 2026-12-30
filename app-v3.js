@@ -188,7 +188,7 @@
     const legacy=hasLegacy(),guest=cloudUser?guestData():null;
     status.textContent=!readable?"No se pudieron leer los datos de este perfil. No se sobrescribirán.":cloudMessage;
     status.dataset.state=!readable?"error":cloudKind;
-    localStatus.textContent=!readable?"Datos locales no disponibles · exportá el rescate antes de continuar.":cloudUser?(serverReady?(conflicts.length?conflicts.length+" conflictos por revisar":count?count+" cambios pendientes de confirmación":"Cuenta Google · copia local propia"):"Cuenta Google · esperando servidor; cambios guardados localmente"):"Modo local · independiente de las cuentas Google";
+    localStatus.textContent=!readable?"Datos locales no disponibles · exportá el rescate antes de continuar.":cloudUser?(cloudUser.offline?"Copia local de la última cuenta · sin sesión confirmada":serverReady?(conflicts.length?conflicts.length+" conflictos por revisar":count?count+" cambios pendientes de confirmación":"Cuenta Google · copia local propia"):"Cuenta Google · esperando servidor; cambios guardados localmente"):"Modo local · independiente de las cuentas Google";
     $("calendarRecoveryNotice").hidden=!legacy&&readable&&!conflicts.length;
     $("calendarRecoveryNotice").textContent=!readable?"No se pudieron leer los datos locales. Abrí el menú para descargar el rescate.":conflicts.length?"Hay cambios distintos de otros dispositivos. Abrí el menú para revisar los conflictos.":"Se conservaron datos de la versión anterior sin atribuirlos a una cuenta. Podés recuperarlos desde el menú.";
     $("cloudSyncNow").hidden=!cloudUser||cloudUser.offline===true;
@@ -402,8 +402,9 @@
     const list = query ? events.filter(e => normalize(`${e.title} ${e.notes || ""}`).includes(normalize(query))).sort(byDate) : viewMode === "upcoming" ? events.flatMap(e => occurrences(e, now, keyAt(dayIndex(now)+29))).sort(byDate) : eventsForDate(selectedDate);
     if (!query && viewMode === "upcoming") elements.selectedDateTitle.textContent = "Próximos 30 días";
     if (query) elements.selectedDateTitle.textContent = "Resultados de búsqueda";
-    elements.eventCount.textContent = `${list.length} ${list.length === 1 ? "evento" : "eventos"}`;
+    elements.eventCount.textContent = readable?`${list.length} ${list.length === 1 ? "evento" : "eventos"}`:"Eventos no disponibles";
     elements.dayEvents.replaceChildren();
+    if(!readable){const unavailable=document.createElement("p");unavailable.textContent="No se pudieron leer los eventos; no se sobrescribirán.";elements.dayEvents.append(unavailable);return;}
 
     if (!list.length) {
       const empty = document.createElement("div");

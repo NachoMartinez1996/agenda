@@ -48,7 +48,7 @@ async function reconcile(){
    const core=window.AgendaCalendarCore, conflicts=new Set(core.conflicts(local));
    const entry=Object.entries(local.pending).find(([k])=>!conflicts.has(k));
    if(!entry){
-    emit(s,conflicts.size?"Hay cambios distintos en otro dispositivo · revisá los conflictos.":"Sincronizado con Firebase · servidor confirmado",conflicts.size?"error":"ok");break;
+    s.backoff=0;emit(s,conflicts.size?"Hay cambios distintos en otro dispositivo · revisá los conflictos.":"Sincronizado con Firebase · servidor confirmado",conflicts.size?"error":"ok");break;
    }
    const [k,op]=entry,ref=doc(db,"users",s.uid,"events",encodeURIComponent(op.value.id));
    emit(s,"Confirmando cambios pendientes con Firebase…");
@@ -72,7 +72,8 @@ async function reconcile(){
   if(!active(s))return;
   s.requested=false;console.error("Agenda: error de sincronización",error);
   emit(s,"No se pudo confirmar la sincronización. Tus cambios quedan guardados; revisá las reglas y la conexión.","error");
-  clearTimeout(s.retry);s.retry=setTimeout(()=>{if(active(s)&&navigator.onLine)void reconcile();},30000);
+  clearTimeout(s.retry);
+  if(!["permission-denied","unauthenticated"].includes(error?.code)){s.backoff=Math.min((s.backoff||15000)*2,300000);s.retry=setTimeout(()=>{if(active(s)&&navigator.onLine)void reconcile();},s.backoff);}
  }finally{
   s.running=false;
   if(active(s)&&s.ready&&s.requested)void reconcile();

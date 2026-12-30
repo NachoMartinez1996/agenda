@@ -110,11 +110,16 @@ try:
   page.wait_for_function('window.fakeDB.writes.length===2')
   assert json.loads(page.evaluate("localStorage.getItem('agenda-simple-events-v1')"))==[legacy]
   expect(search('Agenda antigua privada')).to_contain_text('Agenda antigua privada')
+  # Drafts are scoped too; opening another account must not reveal A's draft.
+  page.locator('#addEventButton').click();page.locator('#eventTitle').fill('Borrador privado de A')
+  expect(page.locator('#eventDraftStatus')).to_contain_text('Borrador guardado')
   # Sign out and then another account; a late callback from A cannot populate B.
   old=page.evaluate("window.fakeDB.subscriptions.findIndex(s=>s.uid==='A'&&s.type==='events')")
   auth_as(None);expect(search('Solo invitado')).to_contain_text('Solo invitado')
   assert 'A remoto' not in search('A remoto').inner_text()
   auth_as('B');snap('B',{})
+  page.locator('#addEventButton').click();expect(page.locator('#eventTitle')).to_have_value('');page.locator('#closeDialogButton').click()
+  assert page.evaluate("JSON.parse(localStorage.getItem('agenda-calendar-v2:uid:A:draft')).fields.eventTitle")== 'Borrador privado de A'
   page.evaluate('([i,d])=>window.fakeDB.late(i,d)',[old,{'remoteA':doc(a)}])
   assert 'A remoto' not in search('A remoto').inner_text()
   assert 'Agenda antigua privada' not in search('Agenda antigua privada').inner_text()
@@ -165,6 +170,17 @@ try:
   auth_as('D');snap('D',{})
   expect(page.locator('#addEventButton')).to_be_disabled()
   assert page.evaluate("localStorage.getItem('agenda-calendar-v2:uid:D')")=='{malformado'
+  assert not errors,errors
+  auth_as('A');snap('A',page.evaluate('window.fakeDB.remote.A'))
+  page.wait_for_function("localStorage.getItem('agenda-calendar-last-confirmed-v2')!==null")
+  page.unroute('https://www.gstatic.com/**');page.route('https://www.gstatic.com/**',lambda r:r.abort())
+  page.add_init_script("Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});")
+  page.reload(wait_until='domcontentloaded')
+  assert 'A remoto' not in search('A remoto').inner_text()
+  menu();expect(page.locator('#calendarOfflineProfile')).to_be_visible();page.locator('#calendarOfflineProfile').click()
+  page.locator('#pwa-dialog-accept').click();expect(search('A remoto')).to_contain_text('A remoto')
+  page.locator('#addEventButton').click();expect(page.locator('#eventTitle')).to_have_value('Borrador privado de A')
+  page.locator('#closeDialogButton').click()
   assert not errors,errors
   browser.close()
 finally:
