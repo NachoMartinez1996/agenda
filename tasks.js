@@ -16,7 +16,7 @@ function scheduleSync(){if(account){dirty=true;try{localStorage.setItem(dirtyKey
 function stopSync(){syncGeneration++;serverReady=false;unsubscribe?.();unsubscribe=null;clearTimeout(syncTimer)}
 function connectAccount(user){
  stopSync();account=user?.uid||null;try{account?localStorage.setItem(PROFILE,account):localStorage.removeItem(PROFILE)}catch{}
- goals=readGoals();render();
+ dirty=!!(account&&localStorage.getItem(dirtyKey())==='1');goals=readGoals();render();
  if(!account||!window.AgendaTasksTransport)return;
  const a=account,g=syncGeneration;
  try{unsubscribe=window.AgendaTasksTransport.subscribe(a,(remote,meta)=>{
@@ -54,4 +54,5 @@ const cal=$('tabCalendar'),money=$('tabMoney'),tasks=$('tabTasks'),cp=$('calenda
 function tab(which){cp.hidden=which!=='calendar';mp.hidden=which!=='money';tp.hidden=which!=='tasks';[[cal,'calendar'],[money,'money'],[tasks,'tasks']].forEach(([b,k])=>b.setAttribute('aria-pressed',String(which===k)));}
 cal.addEventListener('click',()=>tab('calendar'));money.addEventListener('click',()=>tab('money'));tasks.addEventListener('click',()=>tab('tasks'));
 render();
+if(window.AgendaCloud?.getUser())connectAccount(window.AgendaCloud.getUser());
 })();
