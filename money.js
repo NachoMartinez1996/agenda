@@ -50,7 +50,7 @@
   const draftKey=()=>uid?DRAFT+":uid:"+encodeURIComponent(uid):DRAFT;
   const revision=()=>root.crypto?.randomUUID?.()||Date.now()+"-"+Math.random();
   let env=core.fresh(), state=empty(), raw=null, readable=true, editing=null, editingSnapshot=null, offset=0, busy=false;
-  let unsubscribe=null, authUid=null, serverReady=false, syncError="", running=false, requested=false, generation=0;
+  let unsubscribe=null, authUid=null, serverReady=false, syncError="", running=false, requested=false, generation=0, profileEpoch=0;
   function loadData(data,account=uid){
     if(account){const value=data===null?core.fresh():core.validate(JSON.parse(data),API);return {env:value,state:core.ledger(value,API)};}
     return {env:core.fresh(),state:data===null?empty():validate(JSON.parse(data))};
@@ -70,15 +70,16 @@
   const report=(msg,error=false)=>{$("moneyStatus").textContent=msg;$("moneyStatus").classList.toggle("money-danger",error);};
   function read(){try{raw=localStorage.getItem(scopeKey());const data=loadData(raw);state=data.state;env=data.env;readable=true;}catch(e){readable=false;state=empty();env=core.fresh();report("No se pudieron leer los datos de dinero. No se sobrescribirán; conservá una copia y revisá el almacenamiento.",true);}}
   async function commit(next){
-    const expected=raw, key=scopeKey(), account=uid;
+    const expected=raw, key=scopeKey(), account=uid, epoch=profileEpoch;
     const write=()=>{
     if(!readable)throw Error("El almacenamiento no está disponible o está dañado.");
-    if(scopeKey()!==key)throw Error("La cuenta cambió. Volvé a intentar.");
+    if(scopeKey()!==key||epoch!==profileEpoch)throw Error("La cuenta cambió. Volvé a intentar.");
     const valid=validate(next), nextEnv=account?core.edit(env,valid,API,revision):env, serialized=JSON.stringify(account?nextEnv:valid);
     if(localStorage.getItem(key)!==expected){read();render();throw Error("Otra pestaña cambió los datos. Revisá los cambios y volvé a intentar.");}
     localStorage.setItem(key,serialized); raw=serialized;env=nextEnv;state=account?core.ledger(env,API):valid;render();
     };
     if(navigator.locks?.request)await navigator.locks.request(key,{mode:"exclusive"},write);else write();
+    if(epoch!==profileEpoch)throw Error("La cuenta cambió. El movimiento queda en su perfil original.");
     if(account)void runSync();
   }
   function todayForm(){ $("moneyDate").value=$("moneyKind").value==="pending"?"":dateNow();}
@@ -153,10 +154,10 @@
       card.append(info,amount,actions);return card;
     }
   async function pay(e){
-    const expected=JSON.stringify(e), scope=scopeKey();
+    const expected=JSON.stringify(e), scope=scopeKey(), epoch=profileEpoch;
     if(!await root.PWADialogs.confirm("¿Ya pagaste "+e.title+" por "+format(e.amount)+" en "+accountName(e.account)+"? Se descontará del saldo real con fecha de hoy.",{title:"Confirmar pago",accept:"Marcar pagado"}))return;
     try{
-      if(scopeKey()!==scope||JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El egreso cambió o ya fue pagado. Revisalo antes de continuar.");
+      if(epoch!==profileEpoch||scopeKey()!==scope||JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El egreso cambió o ya fue pagado. Revisalo antes de continuar.");
       const date=dateNow();
       await commit(settle(state,e.id,date));
       if(editing===e.id){resetForm();restoreDraft();}
@@ -169,9 +170,9 @@
     $("moneyKind").value=e.kind;$("moneyAccount").value=e.account;$("moneyAmount").value=(e.amount/100).toFixed(2);$("moneyTitle").value=e.title;$("moneyDate").value=e.date;$("moneyCategory").value=e.category;updateType();$("moneyForm").scrollIntoView({block:"start"});$("moneyTitle").focus({preventScroll:true});
   }
   async function del(e){
-    const expected=JSON.stringify(e);
+    const expected=JSON.stringify(e), scope=scopeKey(), epoch=profileEpoch;
     if(!await root.PWADialogs.confirm(e.kind==="pending"?"¿Cancelar "+e.title+"? No se descontará dinero.":"¿Eliminar "+e.title+"? El saldo se recalculará.",{title:e.kind==="pending"?"Cancelar pendiente":"Eliminar movimiento",accept:e.kind==="pending"?"Cancelar pendiente":"Eliminar"}))return;
-    try{if(scopeKey()!==scope||JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El movimiento cambió. Revisalo antes de eliminarlo.");await commit(remove(state,e.id));if(editing===e.id){resetForm();restoreDraft();}report(e.kind==="pending"?"Egreso pendiente cancelado.":"Movimiento eliminado.");}catch(error){report(error.message,true);}
+    try{if(epoch!==profileEpoch||scopeKey()!==scope||JSON.stringify(state.entries.find(x=>x.id===e.id))!==expected)throw Error("El movimiento cambió. Revisalo antes de eliminarlo.");await commit(remove(state,e.id));if(editing===e.id){resetForm();restoreDraft();}report(e.kind==="pending"?"Egreso pendiente cancelado.":"Movimiento eliminado.");}catch(error){report(error.message,true);}
   }
   function selectView(isMoney,focus=false){$("calendarPanel").hidden=isMoney;money.hidden=!isMoney;$("tabCalendar").setAttribute("aria-pressed",String(!isMoney));$("tabMoney").setAttribute("aria-pressed",String(isMoney));if(isMoney){render();if(focus)$("moneyHeading").focus({preventScroll:true});}}
   $("tabCalendar").addEventListener("click",()=>selectView(false));$("tabMoney").addEventListener("click",()=>selectView(true,true));
@@ -206,13 +207,13 @@
     const url=URL.createObjectURL(new Blob([body],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="agenda-dinero-"+dateNow()+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);report("Copia de dinero preparada para descargar.");
   }catch(e){report(e.message,true);}});
   $("moneyImport").addEventListener("click",()=>$("moneyImportFile").click());
-  $("moneyImportFile").addEventListener("change",async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;try{
+  $("moneyImportFile").addEventListener("change",async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;const startEpoch=profileEpoch,startScope=scopeKey();try{
     if(f.size>10000000)throw Error("La copia es demasiado grande.");
-    const payload=JSON.parse(await f.text());if(payload.format!=="agenda-money-backup-v1")throw Error("Elegí una copia exportada desde Dinero.");
+    const payload=JSON.parse(await f.text());if(startEpoch!==profileEpoch||startScope!==scopeKey())throw Error("La cuenta cambió mientras se leía la copia.");if(payload.format!=="agenda-money-backup-v1")throw Error("Elegí una copia exportada desde Dinero.");
     const next=validate(payload.data), before=raw, scope=scopeKey();
     if(!readable)throw Error("No es seguro reemplazar los datos dañados. Exportá primero la copia original.");
     if(!await root.PWADialogs.confirm("Esto reemplazará los saldos y movimientos de dinero de este dispositivo. Exportá la copia actual antes de continuar.",{title:"Restaurar dinero",accept:"Reemplazar"}))return;
-    if(scopeKey()!==scope||raw!==before)throw Error("Los datos cambiaron durante la confirmación. Revisalos y volvé a importar.");
+    if(startEpoch!==profileEpoch||scopeKey()!==scope||raw!==before)throw Error("Los datos cambiaron durante la confirmación. Revisalos y volvé a importar.");
     await commit(next);resetForm();clearDraft();offset=0;render();report("Copia de dinero restaurada.");
   }catch(error){report(error.message,true);}});
   window.addEventListener("storage",ev=>{if(ev.key===PROFILE&&uid&&ev.newValue!==uid&&authUid!==uid){setSession(null);return;}if(ev.key===scopeKey()){read();render();report(readable?"Datos actualizados desde otra pestaña.":"No se pudieron leer los datos actualizados.",!readable);void runSync();}});
@@ -261,7 +262,7 @@
         try{
           const ok=await mutateEnvelope(account,current=>{if(session!==generation)throw Error("Sesión de sincronización anterior.");return core.acceptSnapshot(current,records,API);});
           if(!ok||session!==generation)return;serverReady=true;syncError="";syncUI();void runSync();
-        }catch(error){serverReady=false;errorSync(error);}
+        }catch(error){if(session===generation&&uid===account){serverReady=false;errorSync(error);}}
       },error=>{if(session===generation){serverReady=false;errorSync(error);}});
     }catch(error){errorSync(error);}
     syncUI();
@@ -269,7 +270,7 @@
   function setSession(account){
     const next=account||null;authUid=next;
     if(next!==uid){
-      unsubscribe?.();unsubscribe=null;generation++;serverReady=false;syncError="";
+      profileEpoch++;unsubscribe?.();unsubscribe=null;generation++;serverReady=false;syncError="";
       uid=next;
       try{if(uid)localStorage.setItem(PROFILE,uid);else localStorage.removeItem(PROFILE);}catch{}
       if($("moneyOpeningDialog").open)$("moneyOpeningDialog").close();
@@ -284,14 +285,14 @@
   root.addEventListener("offline",()=>{serverReady=false;syncUI();});
   $("moneySyncNow").addEventListener("click",()=>{checkSession();if(uid&&authUid===uid)connect();});
   $("moneyLinkLocal").addEventListener("click",async()=>{
-    const account=uid;if(!linkAllowed())return;
+    const account=uid,epoch=profileEpoch;if(!linkAllowed())return;
     const guest=localGuest();
     if(!await root.PWADialogs.confirm("¿Vincular la agenda de dinero local con esta cuenta de Google? Se copiarán los saldos y movimientos; la copia local anterior se conservará.",{title:"Vincular dinero",accept:"Vincular"}))return;
-    try{if(uid!==account||!linkAllowed()||JSON.stringify(localGuest())!==JSON.stringify(guest))throw Error("Los datos cambiaron. Revisalos y volvé a intentar.");await commit(guest);report("Datos vinculados. Esperando confirmación de la nube.");}catch(error){report(error.message,true);}
+    try{if(epoch!==profileEpoch||uid!==account||!linkAllowed()||JSON.stringify(localGuest())!==JSON.stringify(guest))throw Error("Los datos cambiaron. Revisalos y volvé a intentar.");await commit(guest);report("Datos vinculados. Esperando confirmación de la nube.");}catch(error){report(error.message,true);}
   });
   function describe(value){if(value===null||value===undefined)return "Eliminado o inexistente";if(value.opening)return "Saldo inicial: efectivo "+format(value.opening.cash)+", digital "+format(value.opening.digital);return value.title+" · "+kindName(value.kind)+" · "+format(value.amount)+" · "+accountName(value.account)+(value.date?" · "+dateLabel(value.date):"");}
   $("moneyConflict").addEventListener("click",async()=>{
-    const account=uid,key=core.conflictKeys(env)[0];if(!account||!key)return;
+    const account=uid,epoch=profileEpoch,key=core.conflictKeys(env)[0];if(!account||!key)return;
     const p=env.pending[key],remote=env.records[key], expected=JSON.stringify({p,remote});
     const answer=await root.PWADialogs.confirm("En este dispositivo: "+describe(p.value)+"\nEn Firebase: "+describe(remote?.value)+"\n¿Conservar el cambio de este dispositivo? Si cancelás, el conflicto queda pendiente.",{title:"Conflicto de sincronización",accept:"Conservar mi cambio",cancel:"Cancelar"});
     if(!answer){
@@ -299,7 +300,7 @@
       const useRemote=await root.PWADialogs.confirm("¿Preferís usar la versión de Firebase? Se descartará únicamente el cambio local en conflicto.",{title:"Usar versión de Firebase",accept:"Usar Firebase",cancel:"Seguir revisando"});
       if(!useRemote)return;
     }
-    try{await mutateEnvelope(account,current=>{if(JSON.stringify({p:current.pending[key],remote:current.records[key]})!==expected)throw Error("El conflicto cambió. Revisalo otra vez.");return core.resolve(current,key,answer?"local":"remote",API,revision);});void runSync();}catch(error){report(error.message,true);}
+    try{await mutateEnvelope(account,current=>{if(epoch!==profileEpoch||JSON.stringify({p:current.pending[key],remote:current.records[key]})!==expected)throw Error("El conflicto cambió. Revisalo otra vez.");return core.resolve(current,key,answer?"local":"remote",API,revision);});void runSync();}catch(error){report(error.message,true);}
   });
   categories.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("moneyCategory").append(o);});
   read();resetForm();restoreDraft();$("moneyMonth").value=dateNow().slice(0,7);render();checkSession();

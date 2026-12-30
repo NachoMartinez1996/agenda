@@ -44,3 +44,12 @@ test("decisión conservar local rebasea y la cola sobrevive al reinicio",()=>{
  b=ack(b,remote);assert.deepEqual(c.conflictKeys(b),["e:x"]);b=c.resolve(b,"e:x","local",m,rev);
  b=c.validate(JSON.parse(JSON.stringify(b)),m);remote=serverWrite(b,"e:x",remote);b=ack(b,remote);assert.equal(c.ledger(b,m).entries[0].amount,200);
 });
+
+test("una lectura remota vacía inesperada no borra saldos o movimientos confirmados",()=>{
+ let env=c.edit(c.fresh(),{...m.empty(),initialized:true,opening:{cash:2500,digital:5000},entries:[item("x")]},m,rev);
+ let remote={};for(const k of Object.keys(env.pending))remote=serverWrite(env,k,remote);
+ env=ack(env,remote);env=ack(env,{});
+ assert.equal(m.balances(c.ledger(env,m)).total,7400);
+ assert.deepEqual(c.conflictKeys(env).sort(),["e:x","opening"]);
+ for(const k of Object.keys(env.pending))assert(!c.canWrite(null,env.pending[k]));
+});

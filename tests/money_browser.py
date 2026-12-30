@@ -16,10 +16,11 @@ with sync_playwright() as pw:
  page.click('#moneyOpeningButton');page.fill('#moneyOpeningCash','20000');page.fill('#moneyOpeningDigital','50000');page.click('#moneyOpeningForm button[type=submit]');expect(page.locator('#moneyOpeningDialog')).not_to_be_visible()
  def balance(cash,digital,total):
   for id,n in [('Cash',cash),('Digital',digital),('Total',total)]: 
+   page.wait_for_function('([id,n])=>Math.abs(Number(document.getElementById("moneyBalance"+id).textContent.replace(/[^0-9,.-]/g,"").replaceAll(".","").replace(",","."))-n)<0.01',arg=[id,n])
    actual=page.locator('#moneyBalance'+id).inner_text().replace('$','').replace(' ','').replace('\xa0','').replace('.','').replace(',','.')
    assert abs(float(actual)-n)<0.01,(id,actual,n)
  def add(kind,account,amount,title):
-  page.select_option('#moneyKind',kind);page.select_option('#moneyAccount',account);page.fill('#moneyAmount',amount);page.fill('#moneyTitle',title);page.click('#moneySave');expect(page.locator('#moneyStatus')).to_contain_text('guardado')
+  page.select_option('#moneyKind',kind);page.select_option('#moneyAccount',account);page.fill('#moneyAmount',amount);page.fill('#moneyTitle',title);page.click('#moneySave');expect(page.locator('#moneyAmount')).to_have_value('');expect(page.locator('#moneyStatus')).to_contain_text('guardado')
  balance(20000,50000,70000)
  add('pending','cash','5000','Devolver a mamá');balance(20000,50000,70000)
  expect(page.locator('#moneyPendingList')).to_contain_text('Sin fecha prevista')
@@ -37,7 +38,7 @@ with sync_playwright() as pw:
  page.fill('#moneyTitle','Borrador');page.fill('#moneyAmount','12,34')
  page.reload(wait_until='domcontentloaded');page.click('#tabMoney');expect(page.locator('#moneyTitle')).to_have_value('Borrador');balance(25000,55000,80000)
  assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
- page.click('[data-pwa-appearance-choice=dark]');expect(page.locator('html')).to_have_attribute('data-pwa-theme','dark');assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+ page.click('#pwa-settings-open');page.click('[data-pwa-appearance-choice=dark]');expect(page.locator('html')).to_have_attribute('data-pwa-theme','dark');page.click('#pwa-settings-close');assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
  page.locator('.money-backup summary').click()
  with page.expect_download() as dl: page.click('#moneyExport')
  data=json.loads(open(dl.value.path()).read());assert data['data']['opening']['cash']==2000000

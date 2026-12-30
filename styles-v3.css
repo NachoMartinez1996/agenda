@@ -235,3 +235,7 @@ h1 { margin-bottom: 0; font-size: clamp(27px, 7vw, 34px); line-height: 1.05; let
 /* Pendientes: tres acciones deben caber también en móviles estrechos. */
 .money-entry-actions{flex-wrap:wrap}.money-entry-actions button{max-width:100%}
 .money-summary strong+span{margin-top:10px}
+
+/* Recovery and sync controls stay reachable on small screens. */
+.settings-menu{max-height:min(72dvh,580px);overflow-y:auto;overscroll-behavior:contain}
+#calendarProfileStatus,#calendarRecoveryNotice{max-width:34ch;overflow-wrap:anywhere}

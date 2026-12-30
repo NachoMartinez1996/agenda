@@ -1,0 +1,18 @@
+name: Sincronización del calendario
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/calendar-sync.test.cjs tests/money*.test.cjs
+      - run: node --check app-v3.js && node --input-type=module --check < cloud-sync.js
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/calendar-browser.py
+      - run: python tests/money_browser.py
