@@ -2,7 +2,7 @@
 // The web API key identifies this Firebase project; access is protected by Authentication and Firestore Rules.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, setPersistence, browserLocalPersistence, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, runTransaction, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const firebaseConfig = { apiKey:"AIzaSyAZ8DZMx9-kfEo_3bBRXToyGP5uflHLk3w", authDomain:"agenda-5cc0e.firebaseapp.com", projectId:"agenda-5cc0e", storageBucket:"agenda-5cc0e.firebasestorage.app", messagingSenderId:"729997549361", appId:"1:729997549361:web:7ece8f1be6690f37b31a10", measurementId:"G-NDT8HJ292L" };
 const app=initializeApp(firebaseConfig), auth=getAuth(app);
 let db;
@@ -129,3 +129,16 @@ window.AgendaMoneyTransport={
  }
 };
 window.dispatchEvent(new Event("agenda-money-transport-ready"));
+
+window.AgendaTasksTransport={
+ subscribe(uid,onData,onError){
+  if(auth.currentUser?.uid!==uid)throw Error("La cuenta de objetivos no está autorizada.");
+  return onSnapshot(doc(db,"users",uid,"organizer","tasks"),{includeMetadataChanges:true},snap=>{
+   if(auth.currentUser?.uid!==uid)return;
+   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){onData(null,{cached:true});return;}
+   try{onData(snap.exists()?(Array.isArray(snap.data().goals)?snap.data().goals:[]):null,{cached:false})}catch(e){onError(e)}
+  },onError);
+ },
+ async push(uid,goals){if(auth.currentUser?.uid!==uid)throw Error("La cuenta de objetivos cambió.");await setDoc(doc(db,"users",uid,"organizer","tasks"),{goals,updatedAt:new Date().toISOString()});if(auth.currentUser?.uid!==uid)throw Error("La cuenta cambió durante la sincronización.");}
+};
+window.dispatchEvent(new Event("agenda-tasks-transport-ready"));
