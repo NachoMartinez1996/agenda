@@ -18,15 +18,18 @@ function connect(s){
  if(!active(s))return;
  s.unsubscribe?.();s.ready=false;const readVersion=s.readVersion=(s.readVersion||0)+1;
  emit(s,"Esperando una lectura confirmada por Firebase…");
- s.unsubscribe=onSnapshot(collection(db,"users",s.uid,"events"),{includeMetadataChanges:true},snapshot=>{
+ s.unsubscribe=onSnapshot(collection(db,"users",s.uid,"events"),{includeMetadataChanges:true},async snapshot=>{
   if(!active(s)||readVersion!==s.readVersion)return;
+  const seq=s.snapshotSeq=(s.snapshotSeq||0)+1, guard=()=>active(s)&&readVersion===s.readVersion&&seq===s.snapshotSeq;
   if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites){
    s.ready=false;emit(s,"Sin confirmación del servidor · los cambios quedan en este dispositivo","offline");return;
   }
   try{
-   if(!callbacks?.receive(s.uid,snapshot.docs.map(x=>({id:x.id,data:x.data()}))))throw Error("No se pudo guardar la lectura");
+   const saved=await callbacks?.receive(s.uid,snapshot.docs.map(x=>({id:x.id,data:x.data()})),guard);
+   if(!guard())return;
+   if(!saved)throw Error("No se pudo guardar la lectura");
    s.ready=true;void reconcile();
-  }catch(error){s.ready=false;emit(s,"No se pudo incorporar la copia remota; los datos locales se conservan.","error");console.error(error);}
+  }catch(error){if(!guard())return;s.ready=false;emit(s,"No se pudo incorporar la copia remota; los datos locales se conservan.","error");console.error(error);}
  },error=>{
   if(!active(s)||readVersion!==s.readVersion)return;
   s.ready=false;s.unsubscribe=null;emit(s,"No se pudo acceder a la nube. Los cambios siguen guardados; revisá las reglas de Firebase.","error");
@@ -62,7 +65,7 @@ async function reconcile(){
     // A concurrent edit changed the document. Wait for a fresh complete snapshot.
     s.ready=false;connect(s);break;
    }
-   if(!callbacks.acknowledge(s.uid,k,op))throw Error("No se pudo conservar la confirmación local");
+   if(!await callbacks.acknowledge(s.uid,k,op,()=>active(s))){if(!active(s))return;throw Error("No se pudo conservar la confirmación local");}
    s.requested=true;
   }
  }catch(error){

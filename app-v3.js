@@ -148,19 +148,29 @@
       readable=false;events=[];envelope=core.fresh();console.error("No se pudo leer el perfil; no se sobrescribirá.",error);
     }
   }
-  function persist(next){
-    try{
-      if(!readable)throw Error("Los datos guardados no están disponibles.");
-      if(localStorage.getItem(activeKey())!==raw){readProfile();render();throw Error("Otra pestaña cambió la agenda. Revisá los cambios y volvé a intentar.");}
-      core.validate(next,isValidEvent);
-      if(core.equal(envelope,next))return true;
-      const serialized=JSON.stringify(next);
-      localStorage.setItem(activeKey(),serialized);
-      if(localStorage.getItem(activeKey())!==serialized)throw Error("No se pudo verificar la escritura.");
-      raw=serialized;envelope=next;events=core.events(envelope);render();return true;
-    }catch(error){
-      console.error(error);showToast("No se guardó el cambio. "+error.message);return false;
-    }
+  async function persist(change,guard=()=>true){
+    const epoch=profileEpoch,key=activeKey(),expected=raw;
+    const write=()=>{
+      try{
+        if(epoch!==profileEpoch||key!==activeKey()||!guard())return false;
+        if(!readable)throw Error("Los datos guardados no están disponibles.");
+        const current=localStorage.getItem(key);
+        if(current!==raw){readProfile();render();}
+        if(typeof change!=="function"&&expected!==raw)throw Error("Otra pestaña cambió la agenda. Revisá los cambios y volvé a intentar.");
+        if(!readable)throw Error("Los datos guardados no están disponibles.");
+        const next=typeof change==="function"?change(envelope):change;
+        core.validate(next,isValidEvent);
+        if(core.equal(envelope,next))return true;
+        const serialized=JSON.stringify(next);
+        localStorage.setItem(key,serialized);
+        if(localStorage.getItem(key)!==serialized)throw Error("No se pudo verificar la escritura.");
+        raw=serialized;envelope=next;events=core.events(envelope);render();return true;
+      }catch(error){
+        console.error(error);showToast("No se guardó el cambio. "+error.message);return false;
+      }
+    };
+    try{return navigator.locks?.request?await navigator.locks.request(key,{mode:"exclusive"},write):write();}
+    catch(error){showToast("No se pudo bloquear el archivo local. Reintentá.");return false;}
   }
   function legacyRaw(){
     try{return Object.fromEntries([LEGACY_EVENTS,LEGACY_TOMBSTONES,LEGACY_DRAFT,LEGACY_REMINDERS].map(k=>[k,localStorage.getItem(k)]));}
@@ -221,23 +231,25 @@
     if(window.AgendaCloud.isAuthReady?.())handleCloudAuth(window.AgendaCloud.getUser());
     window.AgendaCloud.setCallbacks({
       getLocal:uid=>uid===cloudUser?.uid&&readable?envelope:null,
-      receive(uid,docs){
+      async receive(uid,docs,guard){
+        const epoch=profileEpoch;
         if(uid!==cloudUser?.uid||!readable)return false;
-        const records=core.remoteRecords(docs,isValidEvent),next=core.accept(envelope,records,isValidEvent);
-        if(!persist(next))return false;
+        const records=core.remoteRecords(docs,isValidEvent);
+        if(!await persist(current=>core.accept(current,records,isValidEvent),guard)||epoch!==profileEpoch||!guard())return false;
         serverReady=true;updateAccountUI();return true;
       },
-      acknowledge(uid,k,op){
+      acknowledge(uid,k,op,guard){
         if(uid!==cloudUser?.uid||!readable)return false;
-        return persist(core.acknowledge(envelope,k,op,isValidEvent));
+        return persist(current=>core.acknowledge(current,k,op,isValidEvent),guard);
       },
       status:updateCloudStatus
     });
   }
-  function saveEvents(next=events){
+  async function saveEvents(next=events){
+    const epoch=profileEpoch;
     try{
       const changed=core.edit(envelope,next,isValidEvent);
-      if(!persist(cloudUser?changed:core.localOnly(changed)))return false;
+      if(!await persist(cloudUser?changed:core.localOnly(changed))||epoch!==profileEpoch)return false;
       if(cloudUser)cloudMessage="Cambios guardados localmente · pendientes de confirmación";
       updateAccountUI();scheduleCloudSync();return true;
     }catch(error){showToast("No se pudo guardar el evento. "+error.message);return false;}
@@ -271,7 +283,7 @@
         if(next.some(x=>core.equal({...x,id:e.id,updatedAt:e.updatedAt},e)))continue;
         next.push(copied);existing.set(copied.id,copied);added++;
       }
-      if(!saveEvents(next))return;
+      if(!await saveEvents(next))return;
       if(oldDraft&&!loadEventDraft()&&!localStorage.getItem(draftKey())){
         try{localStorage.setItem(draftKey(),JSON.stringify(oldDraft));}catch{}
       }
@@ -286,7 +298,7 @@
     if(epoch!==profileEpoch||!core.equal(envelope.pending[k],p)||!core.equal(envelope.records[k]||null,r))return;
     if(!local&&!await window.PWADialogs.confirm("¿Conservar la versión del servidor? El cambio local quedará descartado. Podés cancelar y exportar una copia antes de decidir.",{accept:"Conservar servidor"}))return;
     if(epoch!==profileEpoch||!core.equal(envelope.pending[k],p)||!core.equal(envelope.records[k]||null,r))return;
-    if(persist(core.resolve(envelope,k,local?"local":"remote",isValidEvent)))scheduleCloudSync();
+    if(await persist(core.resolve(envelope,k,local?"local":"remote",isValidEvent))&&epoch===profileEpoch)scheduleCloudSync();
   }
 
   function showToast(message) {
@@ -596,8 +608,10 @@
     return window.crypto?.randomUUID ? window.crypto.randomUUID() : `evt-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
-  function handleFormSubmit(event) {
+  let savingForm=false;
+  async function handleFormSubmit(event) {
     event.preventDefault();
+    if(savingForm)return;
     if(!elements.eventDialog.open||!readable)return;
     clearFormError();
     const title = elements.eventTitle.value.trim();
@@ -631,7 +645,8 @@
     };
 
     const next = editingOccurrence ? [...events.map(item=>item.id===editingId ? excludeOccurrence(item,editingOccurrence) : item), newEvent] : editingId ? events.map(item => item.id === editingId ? newEvent : item) : [...events, newEvent];
-    if (saveEvents(next)) {
+    savingForm=true;const saved=await saveEvents(next);savingForm=false;
+    if (saved) {
       if(newEventDraftActive&&!clearEventDraft())showToast("Evento guardado; no se pudo eliminar el borrador anterior.");
       newEventDraftActive=false;
       if (!existing || reminderSignature(existing) !== reminderSignature(newEvent)) clearSentReminder(newEvent.id);
@@ -656,7 +671,7 @@
     const question = occurrence ? `¿Eliminar solo la repetición de «${event.title}» del ${dateLabel(occurrence)}?` : event.repeat ? `¿Eliminar TODA la serie de «${event.title}»? Las fechas editadas por separado se conservan.` : `¿Eliminar «${event.title}»?`;
     if (!await window.PWADialogs.confirm(question)) return;
     if(epoch!==profileEpoch||!core.equal(event,events.find(x=>x.id===id)))return showToast("La agenda cambió. Revisá el evento antes de eliminarlo.");
-    if (!saveEvents(occurrence ? events.map(item=>item.id===id ? excludeOccurrence(item,occurrence) : item) : events.filter(item => item.id !== id))) return;
+    if (!await saveEvents(occurrence ? events.map(item=>item.id===id ? excludeOccurrence(item,occurrence) : item) : events.filter(item => item.id !== id))) return;
     clearSentReminder(id);
     closeEventDialog();
     render();
@@ -707,7 +722,7 @@
           notes: typeof item.notes === "string" ? item.notes : "", reminder: String(item.reminder || "0"), color: COLORS.includes(item.color) ? item.color : "blue",
           createdAt: item.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString()
         }));
-        if (!saveEvents(next)) return;
+        if (!await saveEvents(next)) return;
         try { localStorage.removeItem(reminderKey()); } catch (_) { /* Sin estado previo de avisos. */ }
         render();
         showToast("Copia de seguridad importada.");

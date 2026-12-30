@@ -50,7 +50,7 @@ function remoteRecords(docs,validEvent){
 function accept(env,records,validEvent){
  const pending={...env.pending};
  // Never turn an unexplained missing server document into a silent deletion or upload.
- for(const [k,r] of Object.entries(env.records))if(!own(records,k)&&!own(pending,k)&&r.kind==="event")pending[k]={base:r,prior:[],value:r};
+ for(const [k,r] of Object.entries(env.records))if(!own(records,k)&&!own(pending,k))pending[k]={base:r,prior:[],value:r};
  for(const [k,p] of Object.entries(pending))if(equal(value(records,k),p.value))delete pending[k];
  return validate({version:1,records,pending},validEvent);
 }
