@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Agenda — Organizador personal",
   "short_name": "Agenda",
-  "description": "Organizador personal con calendario, eventos y recordatorios recurrentes, control de ingresos y gastos, saldos en efectivo y digital, y egresos pendientes. Funciona sin conexión y permite sincronización opcional con Firebase.",
+  "description": "Organizador personal con calendario y eventos recurrentes, control de ingresos, gastos y saldos en efectivo y digital, objetivos y tareas con subtareas y seguimiento del progreso. Funciona sin conexión, permite sincronizar datos con Firebase y realizar copias de seguridad.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",
