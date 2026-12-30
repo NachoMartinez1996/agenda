@@ -37,7 +37,7 @@ with sync_playwright() as pw:
  page.fill('#moneyTitle','Borrador');page.fill('#moneyAmount','12,34')
  page.reload(wait_until='domcontentloaded');page.click('#tabMoney');expect(page.locator('#moneyTitle')).to_have_value('Borrador');balance(25000,55000,80000)
  assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
- page.click('[data-pwa-appearance-choice=dark]');expect(page.locator('html')).to_have_attribute('data-pwa-theme','dark');assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+ page.click('#pwa-settings-open');page.click('[data-pwa-appearance-choice=dark]');expect(page.locator('html')).to_have_attribute('data-pwa-theme','dark');page.click('#pwa-settings-close');assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
  page.locator('.money-backup summary').click()
  with page.expect_download() as dl: page.click('#moneyExport')
  data=json.loads(open(dl.value.path()).read());assert data['data']['opening']['cash']==2000000

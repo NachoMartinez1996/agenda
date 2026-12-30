@@ -15,3 +15,4 @@ jobs:
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/calendar-browser.py
+      - run: python tests/money_browser.py

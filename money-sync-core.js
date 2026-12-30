@@ -48,6 +48,8 @@ function edit(env,next,api,newRev){
 function acceptSnapshot(env,records,api){
  // Only complete authoritative server snapshots may advance the base.
  const pending={...env.pending};
+ // Missing authoritative records are not proof of intentional deletion. Preserve them as conflicts.
+ for(const [k,r] of Object.entries(env.records))if(!Object.hasOwn(records,k)&&!Object.hasOwn(pending,k))pending[k]={rev:r.rev,base:r.rev,prior:[],value:r.value};
  for(const [k,p] of Object.entries(pending))if(records[k]&&(records[k].rev===p.rev||equal(records[k].value,p.value)))delete pending[k];
  return validate({version:1,records,pending},api);
 }
