@@ -17,6 +17,9 @@ service cloud.firestore {
         && (request.resource.data.value == null || request.resource.data.value is map);
       allow delete: if false;
     }
+    match /users/{userId}/organizer/{documentId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId && documentId == "tasks";
+    }
     // Deny every path not explicitly allowed above.
     match /{document=**} {
       allow read, write: if false;
