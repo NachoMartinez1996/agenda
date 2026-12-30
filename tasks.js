@@ -1,9 +1,35 @@
 /* Agenda · Objetivos y tareas · almacenamiento local independiente */
 (()=>{'use strict';
-const KEY='agenda:tasks:v1', $=id=>document.getElementById(id), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-let goals=[],editingGoal=null,editingTask=null,parentGoal=null;
-try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(v))goals=v}catch{}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(goals))}catch{alert('No se pudo guardar. Revisá el espacio disponible en el dispositivo.')}};
+const KEY='agenda:tasks:v1', PROFILE='agenda:tasks-active-account-v1', $=id=>document.getElementById(id), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let account=null, serverReady=false, syncGeneration=0, unsubscribe=null, syncTimer=null;
+const storageKey=()=>account?KEY+':uid:'+encodeURIComponent(account):KEY;
+function validGoals(value){
+ if(!Array.isArray(value)||value.length>5000)throw Error('La copia de objetivos no es válida.');
+ const ids=new Set();
+ for(const g of value){if(!g||typeof g.id!=='string'||!g.id||ids.has(g.id)||typeof g.title!=='string'||!g.title.trim()||!Array.isArray(g.tasks)||g.tasks.length>5000)throw Error('Hay un objetivo inválido.');ids.add(g.id);for(const t of g.tasks)if(!t||typeof t.id!=='string'||typeof t.title!=='string'||!t.title.trim())throw Error('Hay una tarea inválida.');}
+ return JSON.parse(JSON.stringify(value));
+}
+function readGoals(){try{return validGoals(JSON.parse(localStorage.getItem(storageKey())||'[]'))}catch(e){console.error('Agenda: objetivos locales no disponibles',e);return []}}
+function setGoals(value){goals=validGoals(value);try{localStorage.setItem(storageKey(),JSON.stringify(goals));return true}catch(e){alert('No se pudieron guardar los objetivos en este dispositivo.');return false}}
+function scheduleSync(){if(!account||!serverReady||!window.AgendaTasksTransport)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{const a=account,g=syncGeneration,payload=JSON.parse(JSON.stringify(goals));window.AgendaTasksTransport.push(a,payload).catch(e=>{if(a===account&&g===syncGeneration)console.warn('Agenda: no se pudieron sincronizar objetivos',e)})},350)}
+function stopSync(){syncGeneration++;serverReady=false;unsubscribe?.();unsubscribe=null;clearTimeout(syncTimer)}
+function connectAccount(user){
+ stopSync();account=user?.uid||null;try{account?localStorage.setItem(PROFILE,account):localStorage.removeItem(PROFILE)}catch{}
+ goals=readGoals();render();
+ if(!account||!window.AgendaTasksTransport)return;
+ const a=account,g=syncGeneration;
+ try{unsubscribe=window.AgendaTasksTransport.subscribe(a,(remote,meta)=>{
+  if(a!==account||g!==syncGeneration)return;if(meta.cached){serverReady=false;return;}
+  try{if(remote===null){serverReady=true;scheduleSync();return;}goals=validGoals(remote);localStorage.setItem(storageKey(),JSON.stringify(goals));serverReady=true;render();}
+  catch(e){serverReady=false;console.error('Agenda: copia remota inválida; datos locales conservados.',e)}
+ },e=>{serverReady=false;console.warn('Agenda: sincronización de objetivos no disponible',e)})}catch(e){console.warn(e)}
+}
+window.addEventListener('agenda-cloud-auth',e=>connectAccount(e.detail));
+window.addEventListener('agenda-tasks-transport-ready',()=>{const user=window.AgendaCloud?.getUser();if(user)connectAccount(user)});
+window.addEventListener('online',()=>{if(account&&!serverReady)connectAccount({uid:account})});
+let goals=readGoals(),editingGoal=null,editingTask=null,parentGoal=null;
+const save=()=>{if(setGoals(goals))scheduleSync()};
+window.AgendaTasksBackup={exportData:()=>JSON.parse(JSON.stringify(goals)),validate:validGoals,restore:value=>{const checked=validGoals(value);if(!setGoals(checked))throw Error('No se pudo guardar la copia de objetivos.');render();scheduleSync();return true}};
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=g=>g.tasks.length?Math.round(g.tasks.filter(t=>t.done).length/g.tasks.length*100):(g.done?100:0);
 const fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'}):'';
