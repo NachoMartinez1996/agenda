@@ -27,11 +27,37 @@ try:
   upload(data)
   page.locator('#pwa-dialog-accept').click()
   page.wait_for_function('key=>Object.values((JSON.parse(localStorage.getItem(key)||"null")||{records:{}}).records).filter(v=>v.kind==="event").length===1',arg=key)
+  # Registrar un hito manual y otro a partir de un objetivo cumplido.
+  page.locator('#tabMilestones').click()
+  page.locator('#milestoneAdd').click()
+  page.locator('#milestoneTitle').fill('Primer hito manual')
+  page.locator('#milestoneDate').fill('2027-01-10')
+  page.locator('#milestoneDescription').fill('Un recuerdo para el balance anual.')
+  page.locator('#milestoneForm button[type=submit]').click()
+  expect(page.locator('#milestonesList')).to_contain_text('Primer hito manual')
+
+  page.locator('#tabTasks').click()
+  page.locator('#taskAddGoal').click()
+  page.locator('#taskTitle').fill('Publicar mi primer libro')
+  page.locator('#taskDescription').fill('Objetivo cumplido para la prueba.')
+  page.locator('#taskForm button[type=submit]').click()
+  goal=page.locator('.task-goal').filter(has_text='Publicar mi primer libro')
+  goal.locator('[data-action=toggle-goal]').click()
+  goal.locator('[data-action=promote-goal]').click()
+  expect(goal.locator('[data-action=promote-goal]')).to_be_disabled()
+  page.locator('#tabMilestones').click()
+  expect(page.locator('#milestonesList')).to_contain_text('Publicar mi primer libro')
+
   page.locator('#menuButton').click()
   with page.expect_download() as info:
    page.locator('#exportButton').click()
   backup=json.loads(info.value.path().read_text())
-  assert backup['format']=='agenda-simple-backup-v3' and backup['events'][0]['title']=='Evento ficticio'
+  assert backup['format']=='agenda-simple-backup-v5'
+  assert backup['events'][0]['title']=='Evento ficticio'
+  assert len(backup['milestones'])==2
+  assert any(m['title']=='Primer hito manual' for m in backup['milestones'])
+  converted=next(m for m in backup['milestones'] if m['title']=='Publicar mi primer libro')
+  assert converted['sourceGoalId'] and converted['sourceGoalTitle']=='Publicar mi primer libro'
   upload({'events':[{'title':'Incompleto'}]})
   expect(page.locator('#toast')).to_contain_text('no parece ser una copia válida')
   assert events()[0]['title']=='Evento ficticio'
