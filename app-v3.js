@@ -687,10 +687,11 @@
 
   function exportBackup() {
     const payload = {
-      format: "agenda-simple-backup-v4",
+      format: "agenda-simple-backup-v5",
       exportedAt: new Date().toISOString(),
       events,
-      goals: window.AgendaTasksBackup?.exportData?.() || []
+      goals: window.AgendaTasksBackup?.exportData?.() || [],
+      milestones: window.AgendaTasksBackup?.exportMilestones?.() || []
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -714,9 +715,13 @@
         const parsed = JSON.parse(String(reader.result));
         const incoming = Array.isArray(parsed) ? parsed : parsed?.events;
         const hasGoals = !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, "goals");
+        const hasMilestones = !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, "milestones");
         const incomingGoals = hasGoals ? window.AgendaTasksBackup.validate(parsed.goals) : null;
+        const incomingMilestones = hasMilestones ? window.AgendaTasksBackup.validateMilestones(parsed.milestones) : null;
         if (!Array.isArray(incoming) || !incoming.every(isValidEvent) || new Set(incoming.map(e=>e.id)).size !== incoming.length) throw new Error("Formato inválido");
-        if (!await window.PWADialogs.confirm(`La copia contiene ${incoming.length} eventos. Al importarla, reemplazará la agenda actual (${events.length} eventos). ¿Continuar?`)) return;
+        const counts = (hasGoals ? ", " + incomingGoals.length + " objetivos" : "") + (hasMilestones ? " y " + incomingMilestones.length + " hitos" : "");
+        const question = "La copia contiene " + incoming.length + " eventos" + counts + ". Al importarla, reemplazará la agenda actual (" + events.length + " eventos). ¿Continuar?";
+        if (!await window.PWADialogs.confirm(question)) return;
         if(epoch!==profileEpoch||expected!==raw)return showToast("Cambió la agenda; volvé a elegir el archivo.");
         if(events.length)downloadJSON({format:"agenda-simple-backup-v3",exportedAt:new Date().toISOString(),events},"agenda-antes-de-restaurar-"+toDateKey(new Date())+".json");
         const next = incoming.map((item) => ({
@@ -727,7 +732,7 @@
           createdAt: item.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString()
         }));
         if (!await saveEvents(next)) return;
-        if (hasGoals) window.AgendaTasksBackup.restore(incomingGoals);
+        if (hasGoals || hasMilestones) window.AgendaTasksBackup.restore(hasGoals ? incomingGoals : undefined, hasMilestones ? incomingMilestones : undefined);
         try { localStorage.removeItem(reminderKey()); } catch (_) { /* Sin estado previo de avisos. */ }
         render();
         showToast("Copia de seguridad importada.");
