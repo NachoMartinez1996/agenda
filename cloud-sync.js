@@ -136,9 +136,9 @@ window.AgendaTasksTransport={
   return onSnapshot(doc(db,"users",uid,"organizer","tasks"),{includeMetadataChanges:true},snap=>{
    if(auth.currentUser?.uid!==uid)return;
    if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){onData(null,{cached:true});return;}
-   try{onData(snap.exists()?(Array.isArray(snap.data().goals)?snap.data().goals:[]):null,{cached:false})}catch(e){onError(e)}
+   try{const data=snap.exists()?snap.data():null;onData(data?{goals:Array.isArray(data.goals)?data.goals:[],milestones:Array.isArray(data.milestones)?data.milestones:[]}:null,{cached:false})}catch(e){onError(e)}
   },onError);
  },
- async push(uid,goals){if(auth.currentUser?.uid!==uid)throw Error("La cuenta de objetivos cambió.");await setDoc(doc(db,"users",uid,"organizer","tasks"),{goals,updatedAt:new Date().toISOString()});if(auth.currentUser?.uid!==uid)throw Error("La cuenta cambió durante la sincronización.");}
+ async push(uid,goals,milestones=[]){if(auth.currentUser?.uid!==uid)throw Error("La cuenta de objetivos cambió.");await setDoc(doc(db,"users",uid,"organizer","tasks"),{goals,milestones,updatedAt:new Date().toISOString()});if(auth.currentUser?.uid!==uid)throw Error("La cuenta cambió durante la sincronización.");}
 };
 window.dispatchEvent(new Event("agenda-tasks-transport-ready"));
