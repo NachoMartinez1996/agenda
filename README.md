@@ -1,6 +1,6 @@
-# Agenda — Organizador personal (versión 22)
+# Agenda — Organizador personal (versión 26)
 
-Un organizador personal de calendario y dinero, sencillo y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
+Un organizador personal de calendario, objetivos, hitos y dinero, sencillo y offline-first. Funciona localmente y, opcionalmente, sincroniza entre dispositivos mediante Google y Firebase.
 
 ## Funciones
 
@@ -18,6 +18,9 @@ Un organizador personal de calendario y dinero, sencillo y offline-first. Funcio
 - Copia de seguridad mediante exportación e importación JSON.
 - Instalación como PWA y caché de la interfaz para usarla sin conexión.
 - Inicio de sesión opcional con Google y sincronización privada entre dispositivos mediante Firebase Cloud Firestore.
+- Sección **Hitos** para registrar acontecimientos con fecha y descripción, filtrar por año y buscar recuerdos.
+- Conversión de objetivos cumplidos en hitos con vínculo al objetivo de origen y prevención de duplicados.
+- Los hitos se guardan sin conexión, se sincronizan por cuenta y se incluyen en las copias generales de seguridad.
 
 ## Dinero
 - Los egresos pendientes pueden registrarse con o sin fecha prevista. Se muestran por separado del historial y no alteran los saldos reales ni los gastos del período. El saldo libre descuenta los compromisos; al marcar un pendiente como pagado pasa a gasto real con fecha de hoy, una sola vez. Se puede editar o cancelar antes de pagarlo. Las fechas vencidas no se descuentan automáticamente.
