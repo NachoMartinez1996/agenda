@@ -55,7 +55,7 @@ function scheduleSync(){
 }
 function save(){
  try{persistLocal();scheduleSync();return true}
- catch(e){console.error('Agenda: no se pudieron guardar los datos',e);alert('No se pudieron guardar los cambios en este dispositivo.');return false}
+ catch(e){console.error('Agenda: no se pudieron guardar los datos',e);window.PWADialogs?.alert('No se pudieron guardar los cambios en este dispositivo.',{title:'No se pudieron guardar los cambios'});return false}
 }
 function stopSync(){syncGeneration++;serverReady=false;unsubscribe?.();unsubscribe=null;clearTimeout(syncTimer)}
 function connectAccount(user){
@@ -183,17 +183,17 @@ $('milestoneForm').onsubmit=e=>{
  else milestones.unshift({id:uid(),title,date,description:$('milestoneDescription').value.trim(),createdAt:now,updatedAt:now});
  if(!save())return;$('milestoneDialog').close();setMilestoneStatus('Hito guardado.');render();
 };
-$('taskDelete').onclick=()=>{
+$('taskDelete').onclick=async()=>{
  const g=goals.find(x=>x.id===editingGoal);
- if(g&&confirm('¿Eliminar este objetivo y todas sus tareas?')){goals=goals.filter(x=>x!==g);if(save()){render();$('taskDialog').close()}}
+ if(g&&await window.PWADialogs.confirm('¿Eliminar este objetivo y todas sus tareas?',{title:'Eliminar objetivo',accept:'Eliminar'})){goals=goals.filter(x=>x!==g);if(save()){render();$('taskDialog').close()}}
 };
-$('subtaskDelete').onclick=()=>{
+$('subtaskDelete').onclick=async()=>{
  const g=goals.find(x=>x.id===parentGoal);
- if(g&&confirm('¿Eliminar esta tarea?')){g.tasks=g.tasks.filter(x=>x.id!==editingTask);if(save()){render();$('subtaskDialog').close()}}
+ if(g&&await window.PWADialogs.confirm('¿Eliminar esta tarea?',{title:'Eliminar tarea',accept:'Eliminar'})){g.tasks=g.tasks.filter(x=>x.id!==editingTask);if(save()){render();$('subtaskDialog').close()}}
 };
-$('milestoneDelete').onclick=()=>{
+$('milestoneDelete').onclick=async()=>{
  const m=milestones.find(x=>x.id===editingMilestone);
- if(m&&confirm('¿Eliminar este hito?')){milestones=milestones.filter(x=>x!==m);if(save()){$('milestoneDialog').close();setMilestoneStatus('Hito eliminado.');render()}}
+ if(m&&await window.PWADialogs.confirm('¿Eliminar este hito?',{title:'Eliminar hito',accept:'Eliminar'})){milestones=milestones.filter(x=>x!==m);if(save()){$('milestoneDialog').close();setMilestoneStatus('Hito eliminado.');render()}}
 };
 $('tasksList').addEventListener('click',e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
@@ -220,12 +220,12 @@ $('tasksList').addEventListener('click',e=>{
 });
 $('tasksFilter').onchange=render;$('tasksSearch').oninput=render;
 $('milestonesYearFilter').onchange=renderMilestones;$('milestonesSearch').oninput=renderMilestones;
-$('milestonesList').addEventListener('click',e=>{
+$('milestonesList').addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  if(b.dataset.action==='new-milestone'){openMilestone();return}
  const card=b.closest('[data-milestone]'),m=milestones.find(x=>x.id===card?.dataset.milestone);if(!m)return;
  if(b.dataset.action==='edit-milestone'){openMilestone(m);return}
- if(b.dataset.action==='delete-milestone'&&confirm('¿Eliminar este hito?')){
+ if(b.dataset.action==='delete-milestone'&&await window.PWADialogs.confirm('¿Eliminar este hito?',{title:'Eliminar hito',accept:'Eliminar'})){
   milestones=milestones.filter(x=>x!==m);if(save()){setMilestoneStatus('Hito eliminado.');render()}
  }
 });
