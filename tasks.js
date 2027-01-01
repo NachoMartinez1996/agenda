@@ -231,12 +231,18 @@ $('milestonesList').addEventListener('click',async e=>{
 });
 const cal=$('tabCalendar'),money=$('tabMoney'),tasks=$('tabTasks'),hit=$('tabMilestones');
 const cp=$('calendarPanel'),mp=$('moneyPanel'),tp=$('tasksPanel'),hp=$('milestonesPanel');
-function tab(which){
+const TAB_STORAGE_KEY='agenda:last-section';
+function tab(which,persist=true){
+ if(!['calendar','tasks','milestones','money'].includes(which))which='calendar';
  cp.hidden=which!=='calendar';mp.hidden=which!=='money';tp.hidden=which!=='tasks';hp.hidden=which!=='milestones';
  [[cal,'calendar'],[tasks,'tasks'],[hit,'milestones'],[money,'money']].forEach(([b,k])=>b.setAttribute('aria-pressed',String(which===k)));
+ if(persist){try{localStorage.setItem(TAB_STORAGE_KEY,which)}catch{}}
 }
 cal.addEventListener('click',()=>tab('calendar'));money.addEventListener('click',()=>tab('money'));
 tasks.addEventListener('click',()=>tab('tasks'));hit.addEventListener('click',()=>tab('milestones'));
+let initialTab='calendar';
+try{const savedTab=localStorage.getItem(TAB_STORAGE_KEY);if(['calendar','tasks','milestones','money'].includes(savedTab))initialTab=savedTab}catch{}
+tab(initialTab,false);
 render();
 if(window.AgendaCloud?.getUser())connectAccount(window.AgendaCloud.getUser());
 })();
