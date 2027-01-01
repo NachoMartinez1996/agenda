@@ -6,3 +6,6 @@ En cada publicación: actualizar la versión de caché y el bloque de novedades 
 
 
 Versión 26: nueva sección Hitos. Permite registrar acontecimientos con fecha y descripción, convertir objetivos cumplidos sin duplicarlos, filtrar y buscar recuerdos. Los hitos se conservan offline, se sincronizan por cuenta y se incluyen en las copias generales de seguridad.
+
+
+Versión 28: Agenda recuerda la última sección abierta (Calendario, Objetivos y tareas, Hitos o Dinero) y la restaura al volver a iniciar la aplicación.
